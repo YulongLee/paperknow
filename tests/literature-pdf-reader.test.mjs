@@ -71,6 +71,145 @@ test('PDF reader reuses an existing translated task, retries only rendering when
  try{ui.open();for(let n=0;n<50&&!studio.querySelector('[data-pdf-progress]').hidden;n++)await new Promise(r=>setTimeout(r,5));assert.equal(studio.querySelector('[data-pdf-progress]').hidden,true);assert.equal(studio.querySelector('.lit-reader-assistant').hidden,true);assert.equal(conversions,2);assert.ok(views.some(v=>v.page===2&&v.scale===1.25));assert.equal(calls.filter(c=>c.path==='/api/document-translations').length,0);assert.equal(studio.querySelector('[data-pdf-download]').getAttribute('href'),'/api/artifacts/translated/download');assert.equal(studio.querySelector('[data-pdf-quality]').hidden,false);assert.match(studio.querySelector('[data-pdf-quality]').textContent,/Transformer、self-attention/);const before=calls.length;ui.close();assert.equal(studio.dataset.pdfCompare,'false');assert.equal(studio.querySelector('.lit-reader-assistant').hidden,false);ui.open();await new Promise(r=>setImmediate(r));assert.equal(calls.length,before);assert.equal(modes,3);}finally{ui.dispose();w.close();}
 });
 
+test('a translated PDF download timeout offers one preview retry and keeps the completed translation',async t=>{
+ const {mountPdfTranslation}=await import('../dist/workspace/literature-pdf-translation.mjs');
+ const dom=new JSDOM('<main><div class="lit-reader-columns"><aside class="lit-reader-assistant"></aside><div data-reader-divider></div></div></main>',{url:'https://reading.test'});
+ const win=dom.window,studio=win.document.querySelector('main'),get=selector=>studio.querySelector(selector);
+ const paths=[],downloads=[];let finishDownload,lateDownload,timeout;
+ const timer=win.setTimeout.bind(win);
+ win.setTimeout=(fn,ms)=>{if(ms===45000)timeout=fn;return timer(fn,ms);};
+ const response=data=>({ok:true,json:async()=>data});
+ const viewer={pageCount:1,getView:()=>({page:1}),setView:async()=>{},setAnnotations(){},subscribeSelection:()=>()=>{},subscribeAnnotation:()=>()=>{},dispose(){}};
+ const ui=mountPdfTranslation({
+  studio,paper:{originalFileId:'original',originalOwnerId:'alice'},getOriginalPreview:()=>({load:async()=>true,getViewer:()=>viewer}),
+  fetchImpl:async(path,options)=>{
+   paths.push(path);
+   if(path.endsWith('/translations'))return response({items:[{id:'done',status:'completed',targetLanguage:'zh',result:{reviewTerms:['model']}}]});
+   if(path.endsWith('/done/pdf'))return response({artifact:{id:'translated',downloadUrl:'/api/artifacts/translated/download'}});
+   if(path==='/api/auth/me')return response({user:{id:'alice'}});
+   if(path.includes('/annotations'))return response({items:[]});
+   if(path.includes('/artifacts/translated/download')){
+    downloads.push(options.signal);
+    if(downloads.length===1)return new Promise(resolve=>{lateDownload=()=>resolve({ok:false,status:404});});
+    if(downloads.length===2)return {ok:false,status:503};
+    return new Promise(resolve=>{finishDownload=()=>resolve({ok:true,arrayBuffer:async()=>new TextEncoder().encode('%PDF-1.7').buffer});});
+   }
+   throw Error('Unexpected request '+path);
+  },
+  loadViewer:async()=>({mountPdfViewer:async({container})=>{container.innerHTML='<div class="lit-pdf-tools"></div>';return viewer;}})
+ });
+ t.after(()=>{ui.dispose();win.close();});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ ui.open();await settle();
+ const progress=get('[data-pdf-progress]'),translated=get('[data-pdf-translated]'),retry=get('[data-pdf-translate-retry]');
+ assert.equal(downloads.length,1);assert.equal(translated.hidden,false);assert.equal(progress.hidden,true);
+ assert.match(translated.textContent,/正在打开译文 PDF/);
+ timeout();await settle();
+ assert.equal(translated.hidden,true);assert.equal(progress.hidden,false);assert.equal(retry.hidden,false);
+ assert.match(get('[data-pdf-stage]').textContent,/译文 PDF 未能打开/);assert.match(get('[data-pdf-detail]').textContent,/读取超时/);
+ assert.equal(get('[data-pdf-download]').hidden,false);assert.equal(get('[data-pdf-quality]').hidden,false);
+ retry.click();await settle();assert.equal(downloads.length,2);assert.equal(downloads[1].aborted,false);
+ assert.equal(translated.hidden,true);assert.match(get('[data-pdf-detail]').textContent,/译文文件暂时无法读取/);
+ ui.close();ui.open();await settle();assert.equal(downloads.length,3);
+ assert.equal(progress.hidden,true);assert.equal(translated.hidden,false);
+ finishDownload();await settle();lateDownload();await settle();
+ assert.equal(translated.dataset.previewState,'ready');assert.equal(progress.hidden,true);
+ assert.equal(paths.filter(path=>path.endsWith('/done/pdf')).length,1);assert.equal(paths.filter(path=>path.endsWith('/translations')).length,1);
+ assert.equal(paths.some(path=>path.startsWith('/api/document-translations')),false);
+});
+
+test('a missing preview is regenerated from the same completed job without starting another translation',async t=>{
+ const {mountPdfTranslation}=await import('../dist/workspace/literature-pdf-translation.mjs');
+ const dom=new JSDOM('<section><div class="lit-reader-columns"><aside class="lit-reader-assistant"></aside><div data-reader-divider></div></div></section>',{url:'https://reading.test'});
+ const win=dom.window,studio=win.document.querySelector('section'),get=selector=>studio.querySelector(selector);
+ const paths=[];let renders=0;
+ const response=data=>({ok:true,json:async()=>data});
+ const viewer={pageCount:1,getView:()=>({page:1}),setView:async()=>{},setAnnotations(){},subscribeSelection:()=>()=>{},subscribeAnnotation:()=>()=>{},dispose(){}};
+ const ui=mountPdfTranslation({
+  studio,paper:{originalFileId:'original',originalOwnerId:'alice'},getOriginalPreview:()=>({load:async()=>true,getViewer:()=>viewer}),
+  fetchImpl:async path=>{
+   paths.push(path);
+   if(path.endsWith('/translations'))return response({items:[{id:'done',status:'completed',targetLanguage:'zh',result:{}}]});
+   if(path.endsWith('/done/pdf')){
+    const id=++renders===1?'missing':'replacement';
+    return response({artifact:{id,downloadUrl:'/api/artifacts/'+id+'/download'}});
+   }
+   if(path==='/api/auth/me')return response({user:{id:'alice'}});
+   if(path.includes('/annotations'))return response({items:[]});
+   if(path.includes('/artifacts/missing/'))return {ok:false,status:404};
+   if(path.includes('/artifacts/replacement/'))return {ok:true,arrayBuffer:async()=>new TextEncoder().encode('%PDF-1.7').buffer};
+   throw Error('Unexpected request '+path);
+  },
+  loadViewer:async()=>({mountPdfViewer:async({container})=>{container.innerHTML='<div class="lit-pdf-tools"></div>';return viewer;}})
+ });
+ t.after(()=>{ui.dispose();win.close();});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ ui.open();await settle();
+ assert.equal(get('[data-pdf-translated]').hidden,true);assert.equal(get('[data-pdf-download]').hidden,true);
+ const retry=get('[data-pdf-translate-retry]');assert.equal(retry.textContent,'重新生成译文 PDF');retry.click();await settle();
+ assert.equal(get('[data-pdf-translated]').dataset.previewState,'ready');
+ assert.equal(get('[data-pdf-download]').getAttribute('href'),'/api/artifacts/replacement/download');
+ assert.equal(renders,2);assert.equal(paths.filter(path=>path.endsWith('/translations')).length,1);
+ assert.equal(paths.some(path=>path.startsWith('/api/document-translations')),false);
+});
+
+test('cross-tab deletion invalidates the translated PDF immediately and leaves retries on the completed job',async t=>{
+ const {mountPdfTranslation}=await import('../dist/workspace/literature-pdf-translation.mjs');
+ const {fileChangeKey}=await import('../dist/workspace/literature-file-sync.mjs');
+ const win=new JSDOM('<main><div class="lit-reader-columns"><aside class="lit-reader-assistant"></aside><div data-reader-divider></div></div></main>',{url:'https://reading.test'}).window;
+ const studio=win.document.querySelector('main'),get=selector=>studio.querySelector(selector);
+ const jobs=['zh','en'].map(lang=>({id:lang,status:'completed',targetLanguage:lang,result:{}}));
+ const paths=[],bytes=new TextEncoder().encode('%PDF-1.7').buffer;
+ const response=data=>({ok:true,json:async()=>data}),pdf={ok:true,arrayBuffer:async()=>bytes};
+ let chineseRenders=0,finishOldDownload,oldSignal,finishConversion;
+ const viewer={pageCount:1,getView:()=>({page:1}),setView:async()=>{},setAnnotations(){},subscribeSelection:()=>()=>{},subscribeAnnotation:()=>()=>{},dispose(){}};
+ const ui=mountPdfTranslation({
+  studio,paper:{originalOwnerId:'alice',originalFileId:'original'},getOriginalPreview:()=>({load:async()=>true,getViewer:()=>viewer}),
+  fetchImpl:async(path,options)=>{
+   paths.push(path);
+   if(path.endsWith('/translations'))return response({items:jobs});
+   if(path.endsWith('/pdf')){
+    const id=path.endsWith('/zh/pdf')?'zh-'+(++chineseRenders):'en';
+    if(id==='zh-3')await new Promise(resolve=>{finishConversion=resolve;});
+    return response({artifact:{id,downloadUrl:'/api/artifacts/'+id+'/download'}});
+   }
+   if(path==='/api/auth/me')return response({user:{id:'alice'}});
+   if(path.includes('/annotations'))return response({items:[]});
+   if(path.startsWith('/api/artifacts/zh-2/download')){
+    oldSignal=options.signal;
+    return new Promise(resolve=>{finishOldDownload=()=>resolve(pdf);});
+   }
+   if(path.startsWith('/api/artifacts/'))return pdf;
+   throw Error('Unexpected request '+path);
+  },
+  loadViewer:async()=>({mountPdfViewer:async({container})=>{container.innerHTML='<div class="lit-pdf-tools"></div>';return viewer;}})
+ });
+ t.after(()=>{ui.dispose();win.close();});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const deleted=(fileId,ownerId='alice',kind='artifact')=>win.dispatchEvent(new win.StorageEvent('storage',{key:fileChangeKey,newValue:JSON.stringify({fileId,ownerId,kind})}));
+ const translated=get('[data-pdf-translated]'),download=get('[data-pdf-download]'),retry=get('[data-pdf-translate-retry]'),language=get('[data-pdf-language]');
+ ui.open();await settle();
+ deleted('zh-1','someone-else');deleted('zh-1','alice','original');
+ assert.equal(translated.dataset.previewState,'ready');
+ deleted('zh-1');
+ assert.equal(translated.hidden,true);assert.equal(download.hasAttribute('href'),false);
+ assert.equal(get('[data-pdf-progress]').hidden,false);assert.equal(retry.hidden,false);
+ assert.equal(retry.textContent,'重新生成译文 PDF');assert.match(get('[data-pdf-stage]').textContent,/已失效/);
+ retry.click();await settle();
+ assert.equal(chineseRenders,2);assert.equal(translated.dataset.previewState,'loading');
+ ui.close();deleted('zh-2');
+ assert.equal(oldSignal.aborted,true);assert.equal(download.hidden,true);assert.equal(get('.lit-translation-pane').hidden,true);
+ ui.open();await settle();ui.close();finishConversion();await settle();
+ assert.equal(paths.some(path=>path.includes('/zh-3/download')),false);
+ deleted('zh-3');ui.open();await settle();
+ assert.equal(download.getAttribute('href'),'/api/artifacts/zh-4/download');
+ assert.equal(paths.filter(path=>path.endsWith('/translations')).length,1);
+ language.value='en';language.dispatchEvent(new win.Event('change'));await settle();
+ deleted('zh-4');finishOldDownload();await settle();
+ assert.equal(translated.dataset.previewState,'ready');assert.equal(download.getAttribute('href'),'/api/artifacts/en/download');
+ assert.equal(get('[data-pdf-progress]').hidden,true);assert.equal(paths.some(path=>path.startsWith('/api/document-translations')),false);
+});
+
 test('PDF and assistant splitter preferences remain independent across reading modes',async()=>{
  const {mountReadingLayout}=await import('../dist/workspace/literature-layout.mjs');const d=new JSDOM('<section><div class="lit-reader-columns"></div><div data-reader-divider></div><div data-reader-height></div></section>',{url:'https://reading.test',pretendToBeVisual:true}),w=d.window,studio=w.document.querySelector('section'),handle=studio.querySelector('[data-reader-divider]'),ui=mountReadingLayout(studio);handle.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight'}));assert.equal(handle.getAttribute('aria-valuenow'),'62');studio.dataset.pdfCompare='true';ui.refresh();assert.equal(handle.getAttribute('aria-valuenow'),'50');handle.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight'}));assert.equal(handle.getAttribute('aria-valuenow'),'52');assert.match(handle.getAttribute('aria-valuetext'),/译文 PDF/);studio.dataset.pdfCompare='false';ui.refresh();assert.equal(handle.getAttribute('aria-valuenow'),'62');assert.deepEqual(JSON.parse(w.localStorage.getItem('paperknow-reading-layout-v1')),{ratio:62,compareRatio:52,height:null});ui.dispose();w.close();
 });
@@ -80,7 +219,7 @@ test('translation finishing while closed is opened only after return, so hidden 
  const wait=new Promise(resolve=>resolvePreview=resolve),viewer={pageCount:1,getView:()=>({page:1,pageCount:1,fraction:.6,scale:1}),setView:async()=>{},setAnnotations(){},subscribeSelection:()=>()=>{},subscribeAnnotation:()=>()=>{},dispose(){}};
  const fetchImpl=async path=>{if(path.endsWith('/translations'))return{ok:true,json:async()=>({ready:true,items:[{id:'existing',status:'completed',targetLanguage:'zh'}]})};if(path.endsWith('/existing/pdf')){converting=true;if(!previewReady)await wait;return{ok:true,json:async()=>({artifact:{id:'translated',downloadUrl:'/api/artifacts/translated/download'},pages:1,alignment:'page'})};}if(path==='/api/auth/me')return{ok:true,json:async()=>({user:{id:'alice'}})};if(path.includes('/annotations'))return{ok:true,json:async()=>({items:[]})};return{ok:true,headers:new Headers(),arrayBuffer:async()=>new TextEncoder().encode('%PDF-1.7').buffer};};
  const ui=mountPdfTranslation({studio,paper:{originalFileId:'source',originalOwnerId:'alice',text:'English'},getOriginalPreview:()=>({load:async()=>true,getViewer:()=>viewer}),fetchImpl,loadViewer:async()=>({mountPdfViewer:async({container})=>{mounts++;container.innerHTML='<div class="lit-pdf-tools"></div>';return viewer;}})});
- try{ui.open();for(let n=0;n<20&&!converting;n++)await new Promise(r=>setImmediate(r));assert.equal(converting,true);ui.close();previewReady=true;resolvePreview();for(let n=0;n<5;n++)await new Promise(r=>setImmediate(r));assert.equal(mounts,0);ui.open();for(let n=0;n<20&&!studio.querySelector('[data-pdf-progress]').hidden;n++)await new Promise(r=>setImmediate(r));assert.equal(mounts,1);assert.equal(studio.querySelector('[data-pdf-progress]').hidden,true);}finally{ui.dispose();w.close();}
+ try{ui.open();for(let n=0;n<20&&!converting;n++)await new Promise(r=>setImmediate(r));assert.equal(converting,true);ui.close();previewReady=true;resolvePreview();for(let n=0;n<5;n++)await new Promise(r=>setImmediate(r));assert.equal(mounts,0);ui.open();for(let n=0;n<20&&studio.querySelector('[data-pdf-translated]').dataset.previewState!=='ready';n++)await new Promise(r=>setImmediate(r));assert.equal(mounts,1);assert.equal(studio.querySelector('[data-pdf-progress]').hidden,true);}finally{ui.dispose();w.close();}
 });
 
 test('reader synchronizes corresponding paragraph locations in both directions with different PDF page counts',async()=>{
@@ -110,4 +249,24 @@ test('new PDF translation displays its exact per-page entitlement before a singl
  const dom=new JSDOM('<main><div class="lit-reader-columns"><div class="lit-reader-assistant"></div><div data-reader-divider></div></div><button data-read-tab="pdf"></button></main>',{url:'https://paperknow.test',pretendToBeVisual:true});const studio=dom.window.document.querySelector('main'),calls=[];
  const response=value=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}});const fetchImpl=async(url,opts)=>{const body=opts.body?JSON.parse(opts.body):null;calls.push({url,body});if(url.includes('/literature/reader/files/'))return response({ready:true,items:[]});if(url==='/api/document-translations/quote')return response({type:'agent',source:'bundle',title:'翻译',creditCost:0,token:'pages-quote',entitlementKey:'translation-pages',entitlementUnits:4,expiresAt:new Date(Date.now()+60000).toISOString()});if(url==='/api/document-translations')return response({id:'new-translation'});throw Error('unexpected '+url);};
  const ui=mountPdfTranslation({studio,paper:{originalFileId:'source',originalOwnerId:'alice',text:'English'},getOriginalPreview:()=>({load:async()=>true}),fetchImpl});try{ui.open();for(let i=0;i<100&&studio.querySelector('[data-pdf-start]').hidden;i++)await new Promise(r=>setTimeout(r,2));assert.match(studio.querySelector('[data-pdf-detail]').textContent,/4 页套餐权益/);assert.equal(calls.some(call=>call.url==='/api/document-translations'),false);studio.querySelector('[data-pdf-start]').click();for(let i=0;i<100&&!calls.some(call=>call.url==='/api/document-translations');i++)await new Promise(r=>setTimeout(r,2));assert.equal(calls.find(call=>call.url==='/api/document-translations').body.billingToken,'pages-quote');}finally{ui.dispose();dom.window.close();}
+});
+
+test('a temporarily busy PDF read retries the same file once',async t=>{
+ const {mountLiteratureOriginalPreview}=await import('../dist/workspace/literature-original-preview.mjs');
+ const dom=new JSDOM('<main><span data-reader-pdf-status></span><div data-reader-pdf-pages></div></main>',{url:'https://reading.test'});
+ const win=dom.window,container=win.document.querySelector('main'),paths=[];
+ const timer=win.setTimeout.bind(win);
+ win.setTimeout=(fn,ms)=>timer(fn,ms===1500?0:ms);
+ const preview=mountLiteratureOriginalPreview({
+  container,paper:{originalOwnerId:'reader',originalFileId:'translated',artifactId:'translated'},
+  fetchImpl:async path=>{
+   if(path==='/api/auth/me')return Response.json({user:{id:'reader'}});
+   paths.push(path);
+   return paths.length===1?new Response(null,{status:429}):new Response('%PDF-1.7 file');
+  },
+  loadViewer:async()=>({mountPdfViewer:async()=>({pageCount:1,dispose(){}})})
+ });
+ t.after(()=>{preview.dispose();win.close();});
+ assert.equal(await preview.load(),true);
+ assert.deepEqual(paths,Array(2).fill('/api/artifacts/translated/download?expectedUserId=reader'));
 });

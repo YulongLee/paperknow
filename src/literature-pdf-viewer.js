@@ -31,8 +31,8 @@ export async function mountPdfViewer({container,bytes,isCurrent=()=>true,signal,
   async function getTextIndex(){if(textIndexPromise)return textIndexPromise;textIndexPromise=(async()=>{const lines=[];let chars=0;for(let number=1;number<=hosts.length;number++){if(!current())return[];const page=number===1?first:await documentPdf.getPage(number),viewport=page.getViewport({scale:1});dimensions.set(number,viewport);const part=pdfTextLines(await textContent(page,number),viewport,number);for(const line of part){chars+=line.text.length;if(chars>1500000||lines.length>=40000)return lines;lines.push(line);}if(number%3===0)await new Promise(resolve=>win.setTimeout(resolve,0));}return lines;})().catch(()=>[]);return textIndexPromise;}
   for(let number=1;number<=documentPdf.numPages;number++){
    const host=doc.createElement('div');host.className='lit-pdf-page';host.dataset.pdfPage=String(number);host.setAttribute('aria-label','PDF 第 '+number+' 页');
-   const layer=doc.createElement('div');layer.className='textLayer';const canvas=doc.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','论文原件第 '+number+' 页');
-   const label=doc.createElement('span');label.className='lit-pdf-page-number';label.textContent=String(number);const marks=doc.createElement('div');marks.className='lit-pdf-marks';host.append(canvas,marks,layer,label);pages.append(host);hosts.push(host);
+   const layer=doc.createElement('div');layer.className='textLayer';const canvas=doc.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label',label+'第 '+number+' 页');
+   const pageNumber=doc.createElement('span');pageNumber.className='lit-pdf-page-number';pageNumber.textContent=String(number);const marks=doc.createElement('div');marks.className='lit-pdf-marks';host.append(canvas,marks,layer,pageNumber);pages.append(host);hosts.push(host);
   }
   let width=0,renderSlots=0;const renderQueue=[];
   const acquireSlot=async()=>{if(renderSlots>=2)await new Promise(resolve=>renderQueue.push(resolve));else renderSlots++;return ()=>{const next=renderQueue.shift();if(next)next();else renderSlots--;};};
@@ -50,7 +50,7 @@ export async function mountPdfViewer({container,bytes,isCurrent=()=>true,signal,
     if(Math.abs(delta)>.5&&top>hostTop){const fraction=Math.min(1,(top-hostTop)/Math.max(1,oldHeight));pages.scrollTop=Math.max(0,top+delta*fraction);}canvas.width=Math.ceil(viewport.width*ratio);canvas.height=Math.ceil(viewport.height*ratio);canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';
     task=page.render({canvasContext:canvas.getContext('2d'),viewport,transform:ratio===1?undefined:[ratio,0,0,ratio,0,0]});tasks.set(number,task);await task.promise;
     if(valid()){painted.add(number);recent.set(number,++touchSequence);host.dataset.rendered='true';try{const layer=host.querySelector('.textLayer');layer.replaceChildren();textTask=new TextLayer({textContentSource:await textContent(page,number),container:layer,viewport});textTasks.set(number,textTask);await textTask.render();}catch{host.querySelector('.textLayer').replaceChildren();}}
-   }catch(error){if(valid()&&error.name!=='RenderingCancelledException'){host.dataset.rendered='error';host.querySelector('.lit-pdf-page-number').textContent='第 '+number+' 页暂时未能显示，请重新打开文献或下载原文查看。';}}
+   }catch(error){if(valid()&&error.name!=='RenderingCancelledException'){host.dataset.rendered='error';host.querySelector('.lit-pdf-page-number').textContent='第 '+number+' 页暂时未能显示，请重新打开或下载'+label+'查看。';}}
    finally{releaseSlot?.();if(tasks.get(number)===task)tasks.delete(number);if(textTasks.get(number)===textTask)textTasks.delete(number);trimCache();}})();
    renders.set(number,render);void render.finally(()=>{if(renders.get(number)===render)renders.delete(number);});return render;
   }
@@ -112,7 +112,7 @@ export async function mountPdfViewer({container,bytes,isCurrent=()=>true,signal,
   if(win.IntersectionObserver){observer=new win.IntersectionObserver(entries=>{for(const entry of entries){const number=Number(entry.target.dataset.pdfPage);if(entry.isIntersecting){visible.add(number);retain(number);void paint(number);}else{visible.delete(number);release(number);}}},{root:pages,rootMargin:'650px 0px'});hosts.forEach(host=>observer.observe(host));}
   else for(let number=2;number<=Math.min(documentPdf.numPages,3);number++)void paint(number);
   if(win.ResizeObserver){let oldWidth=pages.clientWidth;resize=new win.ResizeObserver(()=>{if(Math.abs(pages.clientWidth-oldWidth)<2||pages.clientWidth<50)return;oldWidth=pages.clientWidth;win.clearTimeout(resizeTimer);resizeTimer=win.setTimeout(()=>void layout(),140);});resize.observe(pages);}
-  if(pages.clientWidth>=50&&(!hosts[currentPage-1]?.dataset.rendered||hosts[currentPage-1].dataset.rendered==='error'))throw Error('PDF 页面未能显示，请重新打开或下载原文查看。');
+  if(pages.clientWidth>=50&&(!hosts[currentPage-1]?.dataset.rendered||hosts[currentPage-1].dataset.rendered==='error'))throw Error(label+' PDF 页面未能显示，请重新打开或下载查看。');
   return {pageCount:documentPdf.numPages,getView:view,setView,getTextIndex,focusQuote,setAnnotations,subscribeSelection(fn){selectionListeners.add(fn);return()=>selectionListeners.delete(fn);},subscribeAnnotation(fn){annotationListeners.add(fn);return()=>annotationListeners.delete(fn);},dispose(){signal?.removeEventListener('abort',stop);stop();}};
  }catch(error){signal?.removeEventListener('abort',stop);stop();throw error;}
 }
