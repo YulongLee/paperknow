@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {mountLiteratureLanding,disposeLiteraturePages} from '../dist/workspace/literature-pages.mjs';
 import {mountLiteratureReader,disposeLiterature} from '../dist/workspace/literature.mjs';
@@ -90,6 +91,49 @@ test('mobile reading switches the same document between original and assistant w
  const f=fixture(t);f.w.history.replaceState(null,'','#literature/saved-paper?tab=answer');mountLiteratureReader('saved-paper',f.ctx,'answer');
  const route=f.w.location.hash;f.$('[data-reader-mobile-view="assistant"]').click();assert.equal(f.$('.lit-reader-studio').dataset.mobilePane,'assistant');assert.equal(f.$('[data-reader-mobile-view="assistant"]').getAttribute('aria-pressed'),'true');assert.equal(f.w.location.hash,route);assert.equal(f.calls.filter(c=>c.path==='/tool-runs/jobs').length,0);
  f.$('[data-reader-mobile-view="source"]').click();assert.equal(f.$('.lit-reader-studio').dataset.mobilePane,'source');assert.equal(f.$('[data-reader-mobile-view="source"]').getAttribute('aria-pressed'),'true');assert.equal(f.w.location.hash,route);assert.equal(f.papers()[0].text,source);
+});
+
+test('对照翻译从阅读器顶栏返回助手，保留原文位置和未提交的问题',t=>{
+ const f=fixture(t,{papers:[paper({fileName:'original.pdf',originalFileId:'file-pdf',originalOwnerId:'owner'})]});
+ globalThis.fetch=async()=>reply({user:{id:'other-owner'}});
+ f.w.innerWidth=390;
+ const route='#literature/saved-paper?tab=answer';
+ f.w.history.replaceState(null,'',route);
+ const sheet=f.w.document.createElement('style');
+ sheet.textContent=readFileSync(new URL('../dist/workspace/literature-desk.css',import.meta.url),'utf8');
+ f.w.document.head.append(sheet);
+ mountLiteratureReader('saved-paper',f.ctx,'answer');
+
+ const studio=f.$('.lit-reader-studio'),pane=f.$('.lit-translation-pane'),assistant=f.$('.lit-reader-assistant');
+ const toolbar=f.$('[data-reader-focus]').parentElement,translate=toolbar.querySelector('[data-reader-translate]');
+ const back=toolbar.querySelector('[data-reader-ai-assistant]'),original=f.$('.lit-reader-document-scroll');
+ const question='文中的方法如何验证？';
+ assert.ok(back);
+ assert.equal(f.w.getComputedStyle(back).display,'none');
+ f.input('[data-lit-ai-question]',question);
+ original.scrollTop=247;
+
+ translate.click();
+ assert.equal(pane.hidden,false);
+ assert.equal(assistant.hidden,true);
+ assert.equal(pane.querySelector('[data-pdf-translate-close]'),null);
+ assert.match(back.textContent,/返回\s*AI\s*助手/);
+ assert.notEqual(f.w.getComputedStyle(back).display,'none');
+ f.$('[data-reader-focus]').click();
+ assert.equal(f.w.getComputedStyle(back).display,'none');
+ f.$('[data-reader-focus]').click();
+ assert.notEqual(f.w.getComputedStyle(back).display,'none');
+
+ back.click();
+ assert.equal(pane.hidden,true);
+ assert.equal(assistant.hidden,false);
+ assert.equal(studio.dataset.mobilePane,'assistant');
+ assert.equal(f.$('[data-reader-mobile-view="assistant"]').getAttribute('aria-pressed'),'true');
+ assert.equal(f.w.getComputedStyle(back).display,'none');
+ assert.equal(f.$('.lit-reader-document-scroll').scrollTop,247);
+ assert.equal(f.$('[data-lit-ai-question]').value,question);
+ assert.equal(f.w.location.hash,route);
+ assert.equal(f.jobs.size,0);
 });
 
 test('summary and knowledge modes submit their own snapshots, keep separate recovery records and preserve source citations',async t=>{
