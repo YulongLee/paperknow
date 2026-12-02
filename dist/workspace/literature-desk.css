@@ -170,3 +170,6 @@
  .lit-reader-topbar .lit-reader-modes .btn{padding-inline:8px}
  .lit-reader-modes .btn svg{display:none}
 }
+.lit-pdf-selection-bar>[data-mark-ai]{padding:4px 11px;font-weight:600}
+.lit-pdf-selection-bar>[data-mark-ai="answer"]{background:var(--lit-accent,#315cdd);border-color:transparent;color:white}
+.lit-pdf-selection-bar>button[hidden]{display:none}

@@ -229,6 +229,63 @@ test('another tab changing the source blocks stale edits and asks to reopen rath
  assert.equal(f.$('[data-reader-stale]').hidden,false);f.input('[data-lit-ai-question]','An old-source question');disposeLiterature();assert.equal(f.papers()[0].text,replacement.text);assert.equal(f.calls.filter(c=>c.path==='/tool-runs/jobs').length,0);
 });
 
+for(const changed of [{originalFileId:'new-file'},{originalOwnerId:'other-owner'}]){
+ test('an identical PDF text with a replaced '+Object.keys(changed)[0]+' invalidates the open reader',async t=>{
+  const initial=paper({fileName:'paper.pdf',originalFileId:'old-file',originalOwnerId:'owner'});
+  const f=fixture(t,{papers:[initial]});
+  mountLiteratureReader(initial.id,f.ctx,'answer');
+  f.input('[data-lit-ai-question]','Which original paper was selected?');
+  await until(()=>!f.$('[data-lit-ai-open]').disabled);
+  const replacement={...f.papers()[0],...changed};delete replacement.aiDraft;
+  f.w.localStorage.setItem(literatureKey,JSON.stringify([replacement]));
+  // Simulate a click just before the browser delivers the cross-tab storage event.
+  f.$('[data-lit-ai-open]').click();
+  await until(()=>f.calls.some(item=>item.path==='/auth/me'));
+  f.w.dispatchEvent(new f.w.StorageEvent('storage',{key:literatureKey}));
+  assert.equal(f.$('[data-reader-stale]').hidden,false);
+  assert.equal(f.$('[data-reader-ai]').getAttribute('aria-disabled'),'true');
+  const state=f.$('#reader-state');state.value='read';state.dispatchEvent(new f.w.Event('change'));
+  f.input('#note-text','Note from the replaced source');
+  f.$('#lit-note-form').dispatchEvent(new f.w.Event('submit',{cancelable:true}));
+  await new Promise(resolve=>setTimeout(resolve,25));disposeLiterature();
+  assert.deepEqual(f.papers()[0],replacement);
+  assert.equal(f.calls.filter(item=>item.path==='/tool-runs/jobs').length,0);
+ });
+}
+
+test('replacing the PDF after the final price check prevents the paid job before a cross-tab event arrives',async t=>{
+ const initial=paper({fileName:'paper.pdf',originalFileId:'old-file',originalOwnerId:'owner'}),f=fixture(t,{papers:[initial]});
+ let quoted=false,ownerChecks=0,replaced=false;
+ const ctx={...f.ctx,api:async(path,data)=>{
+  const response=await f.ctx.api(path,data);
+  if(path==='/tool-runs/quote')quoted=true;
+  if(quoted&&path==='/auth/me'&&++ownerChecks===2){
+   const replacement={...f.papers()[0],originalFileId:'new-file'};
+   f.w.localStorage.setItem(literatureKey,JSON.stringify([replacement]));replaced=true;
+  }
+  return response;
+ }};
+ mountLiteratureReader(initial.id,ctx,'answer');
+ f.input('[data-lit-ai-question]','How is the original method verified?');
+ await until(()=>/本次消耗/.test(f.$('[data-lit-price]').textContent)&&!f.$('[data-lit-ai-open]').disabled);
+ f.$('[data-lit-ai-open]').click();await until(()=>replaced);
+ await until(()=>f.$('[data-lit-ai-panel]').textContent.includes('原文已更新')||f.notices.some(notice=>notice.includes('原文已更新')));
+ assert.equal(f.calls.filter(item=>item.path==='/tool-runs/jobs').length,0);
+ assert.equal(f.papers()[0].originalFileId,'new-file');
+});
+
+test('same-source parsing completes in place and can start a question on the newly available text',async t=>{
+ const initial=paper({scope:'metadata',text:'',fileName:'paper.pdf',originalFileId:'old-file',originalOwnerId:'owner'}),f=fixture(t,{papers:[initial]});
+ mountLiteratureReader(initial.id,f.ctx,'answer');
+ const ready={...initial,scope:'full',text:source};
+ f.w.localStorage.setItem(literatureKey,JSON.stringify([ready]));f.w.dispatchEvent(new f.w.StorageEvent('storage',{key:literatureKey}));
+ assert.ok(f.$('[data-reader-stale]').hidden);
+ f.input('[data-lit-ai-question]','How do the authors verify the research method?');
+ await until(()=>/本次消耗/.test(f.$('[data-lit-price]').textContent)&&!f.$('[data-lit-ai-open]').disabled);f.$('[data-lit-ai-open]').click();
+ await until(()=>f.papers()[0].aiResults.length===1);
+ assert.equal(f.calls.filter(item=>item.path==='/tool-runs/jobs').length,1);
+});
+
 test('private PDF preview restores a saved page and forwards location changes without refetching its original',async t=>{
  const f=fixture(t);f.$('.dashboard').innerHTML='<section id="preview"><p data-reader-pdf-status></p><div data-reader-pdf-pages></div></section>';let mountOptions,downloads=0;const locations=[],bytes=new TextEncoder().encode('%PDF-1.4\nSynthetic PDF').buffer;
  const ui=mountLiteratureOriginalPreview({container:f.$('#preview'),paper:{originalFileId:'file-1',originalOwnerId:'owner',readingPosition:{pdfPage:6}},onLocation:page=>locations.push(page),loadViewer:async()=>({mountPdfViewer:async options=>{mountOptions=options;return {pageCount:8,dispose(){}};}}),fetchImpl:async url=>url==='/api/auth/me'?reply({user:{id:'owner'}}):(downloads++,{ok:true,status:200,headers:new Headers(),arrayBuffer:async()=>bytes})});await ui.load();assert.equal(mountOptions.initialPage,6);mountOptions.onLocation(7);await ui.load();assert.deepEqual(locations,[7]);assert.equal(downloads,1);ui.dispose();
@@ -248,7 +305,7 @@ test('PDF reading opens the original without extracted-text tabs, tools or expor
  assert.equal(f.$('[data-read-tab="text"]'),null);assert.equal(f.$('[data-reader-find]'),null);assert.equal(f.$('[data-reader-text-fallback]'),null);assert.equal(f.$('#lit-original-docx'),null);assert.equal(f.$('.lit-read-text'),null);assert.equal(f.$('#reader-pdf-pane').hidden,false);assert.equal(f.$('#reader-text-pane').hidden,true);
  f.$('[data-lit-assistant-mode="summary"]').click();await until(()=>/本次消耗|本次免费|权益/.test(f.$('[data-lit-price]')?.textContent||''));f.$('[data-lit-ai-open]').click();await until(()=>f.papers()[0].aiResults.length===1);
  const task=f.calls.find(c=>c.path==='/tool-runs/jobs');assert.equal(task.data.snapshot.materials[0].text,source.split('\n\n')[0]);
- assert.equal(f.$('[data-lit-source]').textContent,'原文依据');f.$('[data-lit-source]').click();assert.equal(f.$('#reader-pdf-pane').hidden,false);assert.equal(f.$('#reader-text-pane').hidden,true);assert.ok(f.$('[data-lit-source]').closest('blockquote').classList.contains('lit-ai-source-highlight'));
+ assert.equal(f.$('[data-lit-source]').textContent,'第 1 段');f.$('[data-lit-source]').click();assert.equal(f.$('#reader-pdf-pane').hidden,false);assert.equal(f.$('#reader-text-pane').hidden,true);assert.ok(f.$('[data-lit-source]').closest('blockquote').classList.contains('lit-ai-source-highlight'));
  f.$('[data-read-tab="notes"]').click();assert.equal(f.$('#reader-notes-pane').hidden,false);f.$('[data-read-tab="pdf"]').click();assert.equal(f.$('#reader-pdf-pane').hidden,false);assert.equal(f.papers()[0].notes[0].text,'Keep my research note.');
 });
 

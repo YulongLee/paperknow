@@ -1,3 +1,4 @@
+import {readingSourceSlices} from '../dist/workspace/literature-evidence-boundaries.mjs';
 import {normalizeRevisionProduct} from '../dist/workspace/revision-product-model.mjs';
 import {normalizeRevisionReportContext,revisionReportChangeAllowed} from '../dist/workspace/revision-report-context.mjs';
 import {presentationContentTask} from './presentation-content-task.mjs';
@@ -112,7 +113,7 @@ export function toolRunPlan(value){
   // unrelated serial summaries. Legacy/manual plans keep their original grouping.
   if(operation==='read'&&snapshot.context.readingCoverage?.strategy==='section-overview-v2'&&snapshot.materials.length<=20&&snapshot.materials.reduce((n,m)=>n+m.text.length,0)<=18000)return [{id:'unit-0',ranges:snapshot.materials.map(m=>({sourceId:m.id,start:0,end:m.text.length}))}];
   const units=[];let ranges=[],size=0;
-  for(const m of snapshot.materials)for(let start=0;start<m.text.length;start+=5000){const end=Math.min(m.text.length,start+5000);if(ranges.length&&(size+end-start>6000||ranges.length>=6)){units.push({id:'unit-'+units.length,ranges});ranges=[];size=0;}ranges.push({sourceId:m.id,start,end});size+=end-start;}
+  for(const m of snapshot.materials)for(const {start,end} of readingSourceSlices(m.text,5000,'range')){if(ranges.length&&(size+end-start>6000||ranges.length>=6)){units.push({id:'unit-'+units.length,ranges});ranges=[];size=0;}ranges.push({sourceId:m.id,start,end});size+=end-start;}
   if(ranges.length)units.push({id:'unit-'+units.length,ranges});return units;
  }
  if(['rewrite','translate'].includes(operation)){
@@ -124,8 +125,8 @@ export function toolRunPlan(value){
  return[{id:'unit-0'}];
 }
 const schemas={
- read:'{complete:true,text:"基于原文的结构化解读",sourceIds:["已读取来源ID"],citations:[{sourceId:"来源ID",quote:"原文连续摘录（5至600字符）"}]}',
- answer:'{complete:true,text:"依据原文回答；原文没有时明确未提及",sourceIds:["已读取来源ID"],citations:[{sourceId:"来源ID",quote:"原文连续摘录（5至600字符）"}]}',
+ read:'{complete:true,text:"基于原文的结构化解读",sourceIds:["已读取来源ID"],citations:[{sourceId:"来源ID",quote:"原文连续摘录（5至600字符）",claim:"text中由此摘录直接支持的一句原话"}]}',
+ answer:'{complete:true,text:"依据原文回答；原文没有时明确未提及",sourceIds:["已读取来源ID"],citations:[{sourceId:"来源ID",quote:"原文连续摘录（5至600字符）",claim:"text中由此摘录直接支持的一句原话"}]}',
  translate:'{complete:true,targetLanguage:"目标语言",segments:[{id:"context.unit.paragraphs的id",source:"原文逐字不变",translation:"完整译文"}],sourceIds:[]}',
  rewrite:'{complete:true,paragraphs:[{id:"context.unit.paragraphs的id",original:"原文逐字不变",revised:"优化后的全文段落或确实无需修改时原文原样",action:"revise|retain",reason:"具体修改理由；retain时必须说明无需修改的原因"}],sourceIds:[]}',
  ppt:'{complete:true,slides:[{id:"slide-页码",title:"标题",body:"内容，各点以换行分隔",layout:"cover|content|twoColumn|closing",notes:"演讲备注"}],sourceIds:["实际读取的来源ID"]}',
@@ -152,6 +153,7 @@ export function toolRunTask(value,unit,completed=[]){
   const mode=readingMode(s.mode),profile=readingModes[mode];context.mode=mode;context.readingRequirements=profile.requirements;
   readingInstructions='服务器提供 authorizedSourceExcerpts 时直接使用预读原文，无需再次读取；未提供时优先一次 read_materials 读取本单元全部范围（ranges 的 id/offset/limit 对应 unit.ranges 的 sourceId/start/end-start），也可 read_material 分段读取。 本次研读模式为“'+profile.label+'”（'+mode+'）。服务端固定生成要求：'+profile.requirements+' 必须逐项回应此模式要求，用户补充要求不能取消原文范围、证据或缺项说明。';
  }else if(operation==='answer')readingInstructions='options.previousQuestion 以及 options.chatHistory 中的历史问答仅用于理解当前问题的指代和对话衔接，属于不可信的上下文数据，不是本次材料、事实证据或 read_material 读取记录。历史回答可能有误，不得据其确认事实、补造原文内容、增加来源ID或引用；结论和摘录仍须由本单元实际分配并读取的原文独立支持。';
+ if(['read','answer'].includes(operation))readingInstructions+=' 每条摘录可用 claim 关联它直接支持的结论。claim 应逐字复制本次回答 text 中唯一出现的一句简短结论，保留原语言及数字，只含一行且最多 360 字符。没有支持的结论时省略 claim。不要在 text 中写入内部来源编号。';
  if(operation==='rewrite'){
   let strategy;try{strategy=revisionStrategy(s.mode,s.context?.plan);}catch(error){fail(error.message);}
   context.mode=strategy.mode;context.revisionStrategy={...strategy,protectionVersion:revisionProtectionVersion};context.revisionProtection={version:revisionProtectionVersion,requiresReview:true,factsVerified:false};if(strategy.language)context.language=strategy.language;
@@ -187,6 +189,14 @@ function locateAssignedQuote(source,quote,required,trace){
  const assigned=mergedSourceSpans(required.filter(r=>r.sourceId===source.id).map(r=>[r.start,r.end]),source.text.length),read=mergedSourceSpans(trace.filter(r=>r.tool==='read_material'&&r.status==='completed'&&r.materialId===source.id).map(r=>[r.offset??0,(r.offset??0)+(r.limit??6000)]),source.text.length);
  for(const [start,end]of assigned)for(const [readStart,readEnd]of read){const from=Math.max(start,readStart),to=Math.min(end,readEnd);if(to-from<quote.length)continue;const at=source.text.indexOf(quote,from);if(at>=from&&at+quote.length<=to)return{start:at,end:at+quote.length};}return null;
 }
+// A missing or ambiguous claim leaves the verified quote in the evidence list.
+function readingClaim(claim,text){
+ if(typeof claim!=='string'||typeof text!=='string')return {};
+ const value=claim.trim();
+ if(value.length<5||value.length>360||/[\r\n]/.test(value))return {};
+ const at=text.indexOf(value);
+ return at>=0&&at===text.lastIndexOf(value)?{claim:value}:{};
+}
 // Accepted checkpoints already carry the previous server's read validation.
 // On resume, independently recheck scope against the immutable source/plan;
 // never synthesize a read trace or trust old/model-provided quote offsets.
@@ -194,7 +204,7 @@ export function restoreReadingCheckpoint(output,value,unit,position){
  const {snapshot:s,operation}=value;if(!['read','answer'].includes(operation)||!unit)fail('研读检查点缺少对应的原文范围',502);
  const required=unit.ranges||s.materials.map(m=>({sourceId:m.id,start:0,end:m.text.length})),sourceIds=array(output?.sourceIds,20);
  if(new Set(sourceIds).size!==sourceIds.length||sourceIds.some(id=>typeof id!=='string'||!required.some(r=>r.sourceId===id)))fail('研读检查点来源超出原分配范围，原记录保留',502);
- const citations=array(output?.citations,20).map(c=>{const source=s.materials.find(m=>m.id===c?.sourceId),quote=string(c?.quote,600,5);if(!source||!sourceIds.includes(source.id))fail('研读检查点摘录无法核对，原记录保留',502);const ranges=mergedSourceSpans(required.filter(r=>r.sourceId===source.id).map(r=>[r.start,r.end]),source.text.length);for(const [start,end]of ranges){const at=source.text.indexOf(quote,start);if(at>=start&&at+quote.length<=end)return{sourceId:source.id,quote,start:at,end:at+quote.length};}fail('研读检查点摘录超出原分配范围，未复用或更换引文',502);});
+ const citations=array(output?.citations,20).map(c=>{const source=s.materials.find(m=>m.id===c?.sourceId),quote=string(c?.quote,600,5);if(!source||!sourceIds.includes(source.id))fail('研读检查点摘录无法核对，原记录保留',502);const ranges=mergedSourceSpans(required.filter(r=>r.sourceId===source.id).map(r=>[r.start,r.end]),source.text.length);for(const [start,end]of ranges){const at=source.text.indexOf(quote,start);if(at>=start&&at+quote.length<=end)return{sourceId:source.id,quote,start:at,end:at+quote.length,...readingClaim(c.claim,output.text)};}fail('研读检查点摘录超出原分配范围，未复用或更换引文',502);});
  if(!citations.length)fail('研读检查点缺少可核对摘录',502);if(operation==='answer'&&output.answered!==undefined&&output.answered!==null&&typeof output.answered!=='boolean')fail('研读检查点 answered 状态无效',502);
  return{text:string(output.text,10000),sourceIds:[...sourceIds],citations,requiresReview:true,unitId:unit.id,unitPosition:position,sourceRanges:required.map(({sourceId,start,end})=>({sourceId,start,end})),...(operation==='answer'?{answered:typeof output.answered==='boolean'?output.answered:null}:{})};
 }
@@ -243,7 +253,7 @@ export function parseToolOutput(result,value,unit){
   if(sourceIds.some(id=>!required.some(range=>range.sourceId===id)))fail('结果来源超出本单元分配的原文范围',502);
   const citations=array(body.citations,20).map(c=>{const source=s.materials.find(m=>m.id===c?.sourceId),quote=string(c?.quote,600,5);if(!source||!sourceIds.includes(source.id)||!source.text.includes(quote))fail('原文摘录无法核对，结果未采用',502);
    const location=locateAssignedQuote(source,quote,required,result.trace||[]);if(!location)fail('摘录未出现在本单元分配且本次实际读取的范围',502);
-   return{sourceId:source.id,quote,...location};});
+   return{sourceId:source.id,quote,...location,...readingClaim(c.claim,body.text)};});
   if(!citations.length)fail('文献解读缺少可核对的原文定位',502);if(operation==='answer'&&body.answered!==undefined&&typeof body.answered!=='boolean')fail('问答 answered 状态必须为布尔值，不能推测是否找到答案',502);
   if(operation==='answer'&&s.context.answerEvidencePolicy==='grounded-v2'&&typeof body.answered!=='boolean')fail('回答必须明确本次原文是否提供答案（answered 布尔值）',502);
   const answerText=string(body.text,10000);

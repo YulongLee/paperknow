@@ -1,3 +1,4 @@
+import {pdfSelectedPageRange,startPdfMouseSelection,finishPdfMouseSelection} from './pdf-selected-page-text.js';
 import {locatePdfQuote} from '../dist/workspace/pdf-quote-location.mjs';
 import {pdfTextLines} from '../dist/workspace/pdf-content-alignment.mjs';
 import {mapPdfView,normalizedSelectionRects} from '../dist/workspace/pdf-view-state.mjs';
@@ -8,13 +9,13 @@ GlobalWorkerOptions.workerSrc='/precheck/assets/pdf.worker.min.mjs';
 /** Render private, already-verified PDF bytes. Only nearby pages retain a bitmap. */
 export async function mountPdfViewer({container,bytes,isCurrent=()=>true,signal,initialPage=1,onLocation=()=>{},onViewChange=()=>{},label="原文"}={}){
  const doc=container.ownerDocument,win=doc.defaultView;
- const selectionListeners=new Set(),annotationListeners=new Set();let annotations=[],following=false,readingX=.2,pan=null,area=null,selectionTimer=null,selectionChanged=null;let live=true,scale=1,observer=null,resize=null,revision=0,documentPdf=null,scrollTimer=null,resizeTimer=null,resizing=false;
+ const selectionListeners=new Set(),annotationListeners=new Set();let annotations=[],following=false,readingX=.2,pan=null,area=null,selectionTimer=null,selectionChanged=null,selectionMouseUp=null,mouseSelection=null;let live=true,scale=1,observer=null,resize=null,revision=0,documentPdf=null,scrollTimer=null,resizeTimer=null,resizing=false;
  const loading=getDocument({data:new Uint8Array(bytes),isEvalSupported:false,enableXfa:false,useSystemFonts:true,cMapUrl:'/workspace/assets/pdf-cmaps/',cMapPacked:true,standardFontDataUrl:'/workspace/assets/pdf-fonts/',wasmUrl:'/workspace/assets/pdf-wasm/'});
  const textContents=new Map(),dimensions=new Map();let textIndexPromise=null;
  const textTasks=new Map(),tasks=new Map(),renders=new Map(),painted=new Set(),visible=new Set(),evictions=new Map(),recent=new Map(),pageVersions=new Map();let touchSequence=0;
  const clearEvictions=()=>{for(const timer of evictions.values())win.clearTimeout(timer);evictions.clear();};
  const current=()=>live&&!signal?.aborted&&container.isConnected&&isCurrent();
- const stop=()=>{if(!live)return;live=false;win.clearTimeout(scrollTimer);win.clearTimeout(resizeTimer);win.clearTimeout(selectionTimer);if(selectionChanged)doc.removeEventListener('selectionchange',selectionChanged);revision++;clearEvictions();observer?.disconnect();resize?.disconnect();for(const task of tasks.values())task.cancel();for(const task of textTasks.values())task.cancel();textTasks.clear();tasks.clear();void loading.destroy().catch(()=>{});container.replaceChildren();};
+ const stop=()=>{if(!live)return;live=false;win.clearTimeout(scrollTimer);win.clearTimeout(resizeTimer);win.clearTimeout(selectionTimer);if(selectionChanged)doc.removeEventListener('selectionchange',selectionChanged);if(selectionMouseUp)doc.removeEventListener('mouseup',selectionMouseUp);revision++;clearEvictions();observer?.disconnect();resize?.disconnect();for(const task of tasks.values())task.cancel();for(const task of textTasks.values())task.cancel();textTasks.clear();tasks.clear();void loading.destroy().catch(()=>{});container.replaceChildren();};
  signal?.addEventListener('abort',stop,{once:true});
  try{
   documentPdf=await loading.promise;if(documentPdf.numPages>100)throw Error('PDF 超过 100 页，请拆分后研读。');if(!current()){stop();return {dispose:stop};}
@@ -92,16 +93,42 @@ export async function mountPdfViewer({container,bytes,isCurrent=()=>true,signal,
   pages.addEventListener('keydown',userIntent);pages.tabIndex=0;
   zoomOut.onclick=()=>{userIntent();scale=Math.max(.75,scale-.25);void layout().then(emit);};zoomIn.onclick=()=>{userIntent();scale=Math.min(1.75,scale+.25);void layout().then(emit);};
   hand.onclick=()=>{const enabled=hand.getAttribute('aria-pressed')!=='true';hand.setAttribute('aria-pressed',String(enabled));pages.classList.toggle('is-hand',enabled);if(enabled){region.setAttribute('aria-pressed','false');pages.classList.remove('is-area');}};region.onclick=()=>{const enabled=region.getAttribute('aria-pressed')!=='true';region.setAttribute('aria-pressed',String(enabled));pages.classList.toggle('is-area',enabled);if(enabled){hand.setAttribute('aria-pressed','false');pages.classList.remove('is-hand');win.getSelection()?.removeAllRanges();}};
-  pages.addEventListener('pointerdown',event=>{userIntent(event);if(event.button!==0)return;if(region.getAttribute('aria-pressed')==='true'){const host=event.target.closest('.lit-pdf-page');if(!host)return;event.preventDefault();pages.setPointerCapture?.(event.pointerId);const box=doc.createElement('div');box.className='lit-pdf-area-preview';host.append(box);area={host,box,x:event.clientX,y:event.clientY};return;}if(hand.getAttribute('aria-pressed')!=='true')return;event.preventDefault();pan={x:event.clientX,y:event.clientY,left:pages.scrollLeft,top:pages.scrollTop};pages.setPointerCapture?.(event.pointerId);pages.classList.add('is-panning');});
+  pages.addEventListener('pointerdown',event=>{userIntent(event);if(event.button!==0)return;if(region.getAttribute('aria-pressed')==='true'){const host=event.target.closest('.lit-pdf-page');if(!host)return;event.preventDefault();pages.setPointerCapture?.(event.pointerId);const box=doc.createElement('div');box.className='lit-pdf-area-preview';host.append(box);area={host,box,x:event.clientX,y:event.clientY};return;}if(hand.getAttribute('aria-pressed')!=='true'){
+   const layer=event.target.closest('.textLayer');mouseSelection=layer?startPdfMouseSelection(event,layer):null;return;
+  }event.preventDefault();pan={x:event.clientX,y:event.clientY,left:pages.scrollLeft,top:pages.scrollTop};pages.setPointerCapture?.(event.pointerId);pages.classList.add('is-panning');});
   pages.addEventListener('pointermove',event=>{if(area){const page=area.host.getBoundingClientRect(),rects=normalizedSelectionRects([{left:Math.min(area.x,event.clientX),right:Math.max(area.x,event.clientX),top:Math.min(area.y,event.clientY),bottom:Math.max(area.y,event.clientY)}],page);area.rects=rects;if(rects[0]){const r=rects[0];area.box.style.cssText=`left:${r.x*100}%;top:${r.y*100}%;width:${r.width*100}%;height:${r.height*100}%`;}return;}if(!pan)return;pages.scrollTop=pan.top+pan.y-event.clientY;pages.scrollLeft=pan.left+pan.x-event.clientX;});
-  const endPan=event=>{if(area){if(event.type==='pointerup'&&area.rects?.length&&area.rects[0].width>.003&&area.rects[0].height>.003)for(const listener of selectionListeners)listener([{page:Number(area.host.dataset.pdfPage),quote:'区域标注',rects:area.rects}]);area.box.remove();area=null;}pan=null;pages.classList.remove('is-panning');};pages.addEventListener('pointerup',endPan);pages.addEventListener('pointercancel',endPan);
-  function selected(){if(!current()||pan||hand.getAttribute('aria-pressed')==='true'||region.getAttribute('aria-pressed')==='true')return;const selection=win.getSelection();if(!selection||selection.isCollapsed||!pages.contains(selection.anchorNode)||!pages.contains(selection.focusNode))return;const quote=selection.toString().trim();if(!quote||quote.length>6000)return;const range=selection.getRangeAt(0),groups=[];for(const host of hosts){const layer=host.querySelector('.textLayer');if(!range.intersectsNode(layer))continue;const local=range.cloneRange();if(!layer.contains(range.startContainer))local.setStart(layer,0);if(!layer.contains(range.endContainer))local.setEnd(layer,layer.childNodes.length);const text=local.toString().trim(),rects=normalizedSelectionRects([...local.getClientRects()],host.getBoundingClientRect());if(text&&rects.length)groups.push({page:Number(host.dataset.pdfPage),quote:text,rects});}if(groups.length)for(const listener of selectionListeners)listener(groups);}
-  selectionChanged=()=>{win.clearTimeout(selectionTimer);selectionTimer=win.setTimeout(selected,120);};doc.addEventListener('selectionchange',selectionChanged);pages.addEventListener('mouseup',selected);pages.addEventListener('keyup',selected);pages.addEventListener('touchend',selected);
+  const endPan=event=>{if(area){if(event.type==='pointerup'&&area.rects?.length&&area.rects[0].width>.003&&area.rects[0].height>.003)for(const listener of selectionListeners)listener([{page:Number(area.host.dataset.pdfPage),kind:'area',quote:'区域标注',rects:area.rects}]);area.box.remove();area=null;}pan=null;pages.classList.remove('is-panning');};pages.addEventListener('pointerup',endPan);pages.addEventListener('pointercancel',endPan);
+  function selected(){
+   if(!current()||pan||mouseSelection||hand.getAttribute('aria-pressed')==='true'||region.getAttribute('aria-pressed')==='true')return;
+   const selection=win.getSelection();
+   if(!selection||selection.isCollapsed||!pages.contains(selection.anchorNode)||!pages.contains(selection.focusNode))return;
+   const quote=selection.toString().trim();
+   if(!quote)return;
+   if(quote.length>6000){for(const listener of selectionListeners)listener([],{message:'选中文字过长，请缩短选段后重试。'});return;}
+   const groups=[];
+   for(const host of hosts){
+    const part=pdfSelectedPageRange(selection,host.querySelector('.textLayer'));
+    if(!part?.text)continue;
+    const {range,text}=part,rects=normalizedSelectionRects([...range.getClientRects()],host.getBoundingClientRect());
+    if(!rects.length)continue;
+    const group={page:Number(host.dataset.pdfPage),quote:text,rects};
+    if(text.length<5&&range.startContainer===range.endContainer&&range.startContainer.nodeType===3){
+     group.context=range.startContainer.textContent.slice(Math.max(0,range.startOffset-150),range.endOffset+150);
+    }
+    groups.push(group);
+   }
+   if(groups.length)for(const listener of selectionListeners)listener(groups);
+  }
+  selectionChanged=()=>{win.clearTimeout(selectionTimer);selectionTimer=win.setTimeout(selected,120);};doc.addEventListener('selectionchange',selectionChanged);selectionMouseUp=event=>{
+   if(!mouseSelection){if(pages.contains(event.target))selected();return;}
+   const start=mouseSelection;mouseSelection=null;finishPdfMouseSelection(start,event,win.getSelection());selected();
+  };
+  doc.addEventListener('mouseup',selectionMouseUp);pages.addEventListener('pointercancel',()=>{mouseSelection=null;});pages.addEventListener('keyup',selected);pages.addEventListener('touchend',selected);
   function setAnnotations(items){annotations=Array.isArray(items)?items:[];for(const host of hosts){const marks=host.querySelector('.lit-pdf-marks');marks.replaceChildren();for(const mark of annotations.filter(item=>item.page===Number(host.dataset.pdfPage))){for(const rect of mark.rects){const span=doc.createElement('span');span.className='lit-pdf-mark';span.dataset.annotationId=mark.id;span.dataset.color=mark.color;span.style.cssText=`left:${rect.x*100}%;top:${rect.y*100}%;width:${rect.width*100}%;height:${rect.height*100}%`;marks.append(span);}const button=doc.createElement('button');button.className='lit-pdf-mark-note';button.type='button';button.dataset.annotationId=mark.id;button.dataset.color=mark.color;button.textContent=mark.note?'✎':'●';button.setAttribute('aria-label','查看第 '+mark.page+' 页标注：'+mark.quote.slice(0,40));button.style.top=Math.min(96,mark.rects[0].y*100)+'%';button.title=mark.note||mark.quote;button.onclick=()=>{for(const listener of annotationListeners)listener(mark.id);};marks.append(button);}}}
   let viewRevision=0,citationTimer=null;
-  async function focusQuote(quote){
+  async function focusQuote(quote,page){
    const ticket=++viewRevision,lines=await getTextIndex();if(!current()||ticket!==viewRevision)return false;
-   const location=locatePdfQuote(lines,quote);if(!location)return false;go(location.page);const applied=viewRevision;await paint(location.page);if(!current()||applied!==viewRevision)return false;
+   const location=locatePdfQuote(lines,quote,page);if(!location)return false;go(location.page);const applied=viewRevision;await paint(location.page);if(!current()||applied!==viewRevision)return false;
    container.querySelectorAll('.lit-pdf-citation-marks').forEach(n=>n.remove());win.clearTimeout(citationTimer);
    const host=hosts[location.page-1],marks=doc.createElement('div');marks.className='lit-pdf-citation-marks';marks.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:4';
    for(const line of location.lines){const mark=doc.createElement('span');mark.style.cssText=`position:absolute;left:${line.x*100}%;top:${line.y*100}%;width:${Math.max(.01,line.right-line.x)*100}%;height:${line.h*100}%;background:#ffd54f66;outline:1px solid #c48b18;border-radius:2px`;marks.append(mark);}

@@ -13,7 +13,7 @@ const until=async check=>{for(let i=0;i<800;i++){if(check())return;await new Pro
 function fixture(t,results=[]){const dom=new JSDOM('<main class="dashboard"><div id="ai"></div></main>',{url:'https://audit.test/workspace.html#literature/paper1'}),w=dom.window,old={window:globalThis.window,document:globalThis.document};Object.assign(globalThis,{window:w,document:w.document});const $=s=>w.document.querySelector(s),calls=[],notices=[],jobs=new Map();let p=paper(results),failEdits=false;
  const ctx={notify:msg=>notices.push(msg),api:async(path,data)=>{calls.push({path,data});if(path==='/auth/me')return {user:{id:'owner1'}};if(path==='/tool-runs/reuse')return{item:null};if(path==='/tool-runs/capabilities')return {ready:true};if(path==='/tool-runs/quote'||path==='/tool-runs/quote-preview')return {type:'agent',source:'credits',title:'Reading',token:'test-quote',creditCost:10,expiresAt:new Date(Date.now()+600000).toISOString()};if(path==='/tool-runs/jobs'){const output={text:'Generated answer with evidence.',...(data.operation==='translate'?{targetLanguage:data.snapshot.language,segments:data.snapshot.materials.map(row=>({id:row.id,source:row.text,translation:'Translated synthetic paragraph.'}))}:{}),sourceIds:[data.snapshot.materials[0].id],citations:[{sourceId:data.snapshot.materials[0].id,quote:data.snapshot.materials[0].text}]},item={id:'job'+jobs.size,kind:'literature',operation:data.operation,status:'completed',output,completedUnits:1,totalUnits:1};jobs.set(item.id,item);return {item};}const id=path.split('/').at(-1);if(jobs.has(id))return {item:jobs.get(id)};throw Object.assign(Error('Not found'),{status:404});}};
  const update=fn=>{const next=fn(p);if(failEdits&&next.aiResults?.some(r=>r.output.text==='Unpersisted human edit'))throw Error('quota');p=next;};let ui;
- const mount=()=>{ui?.dispose();ui=mountLiteratureAi({container:$('#ai'),ctx,getPaper:()=>p,updatePaper:update});};mount();t.after(()=>{ui?.dispose();Object.assign(globalThis,old);w.close();});
+ const mount=(options={})=>{ui?.dispose();ui=mountLiteratureAi({container:$('#ai'),ctx,getPaper:()=>p,updatePaper:update,...options});};mount();t.after(()=>{ui?.dispose();Object.assign(globalThis,old);w.close();});
  const input=(selector,value)=>{const el=$(selector);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));};
  return {w,$,calls,notices,input,mount,getPaper:()=>p,setPaper:value=>{p=value;},failEdits:()=>{failEdits=true;},getUi:()=>ui,open:async()=>{const before=p.aiResults.length;await until(()=>/本次消耗|本次免费|权益/.test($('[data-lit-price]')?.textContent||''));$('[data-lit-ai-open]').click();await until(()=>p.aiResults.length>before);assert.equal($('[data-tj-apply]'),null);},submit:async()=>{await until(()=>p.aiResults.some(r=>r.jobId.startsWith('job')));}};
 }
@@ -77,4 +77,18 @@ for(const operation of ['read','answer','translate'])test('literature '+operatio
 for(const [label,reference]of [['foreign account',projectReference('another-owner','private-project')],['historical local project','legacy-project']])test('a literature '+label+' association cannot be dropped into an independent AI submission',async t=>{
  const f=fixture(t);f.setPaper({...paper([]),projectId:reference});f.mount();await new Promise(resolve=>setTimeout(resolve,500));f.$('[data-lit-ai-open]').click();assert.equal(f.calls.filter(c=>c.path==='/tool-runs/jobs').length,0);
  assert.equal(f.calls.some(row=>row.path==='/tool-runs/quote'||row.path==='/tool-runs/jobs'),false);assert.equal(f.getPaper().projectId,reference);assert.equal(f.getPaper().text,source);
+});
+
+test('clicking a claim selects its exact citation even when both quotes are in one source',async t=>{
+ const saved=answer('1','What does it show?','第一项说明。\n\n另一项结论。');
+ saved.output.citations=[{sourceId:'p1',quote:'actual source paragraph',claim:'第一项说明。'},{sourceId:'p1',quote:'verifiable method and finding',claim:'另一项结论。'}];
+ const f=fixture(t,[saved]),jumps=[];
+ f.mount({layout:'assistant',initialOperation:'answer',originalView:true,onLocateSource:async where=>{jumps.push(where);return true;}});
+ const links=f.w.document.querySelectorAll('.lit-assistant-response [data-lit-source]');
+ assert.equal(links.length,2);links[1].click();await until(()=>jumps.length);
+ assert.deepEqual(jumps,[{sourceId:'p1',quote:'verifiable method and finding'}]);
+ f.input('[data-lit-ai-text]','我自己修改的结论。');
+ assert.equal(f.$('.lit-assistant-response [data-lit-source]'),null);
+ assert.equal(f.w.document.querySelectorAll('blockquote [data-lit-source]').length,2);
+ assert.equal(f.calls.filter(call=>call.path==='/tool-runs/jobs').length,0);
 });

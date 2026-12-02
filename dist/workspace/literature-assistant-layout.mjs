@@ -1,7 +1,7 @@
 import {icon} from './ui.mjs';
 
 // Rearrange existing controls without replacing their handlers or task state.
-export function mountLiteratureAssistantLayout(container) {
+export function mountLiteratureAssistantLayout(container,{resumeConversation=false}={}) {
  const doc=container.ownerDocument,win=doc.defaultView,abort=new win.AbortController();
  if(!doc.querySelector('link[data-lit-assistant-layout]')){
   const link=doc.createElement('link');link.rel='stylesheet';link.href='/workspace/literature-assistant-layout.css';link.dataset.litAssistantLayout='';doc.head.append(link);
@@ -41,7 +41,7 @@ export function mountLiteratureAssistantLayout(container) {
   hint.textContent=selected?.dataset.litAssistantMode==='summary'?'梳理研究问题、方法与主要发现':selected?.dataset.litAssistantMode==='deep'?'深入分析研究方法、证据与局限':selected?.dataset.litAiOperation==='translate'?'保留原文术语与段落顺序':'提炼关键概念、核心方法与重要结论';inputs.append(hint);
  }
  const quick=inputs.querySelector('.lit-ai-quick-questions'),empty=card.querySelector('.lit-ai-results>.lit-ai-empty');
- if(quick){if(empty)empty.append(quick);else quick.hidden=true;}
+ if(quick){if(empty && quick.childElementCount)empty.append(quick);else quick.hidden=true;}
  const send=actions.querySelector('[data-lit-ai-open]');if(send&&question){send.innerHTML=icon('send',17)+'<span>发送</span>';send.setAttribute('aria-label','发送问题');}
  actions.querySelector(':scope>span')?.remove();footer.append(actions);const price=card.querySelector('[data-lit-price]');composer.append(inputs);if(price)composer.append(price);composer.append(footer);card.append(composer);
  for(const result of card.querySelectorAll('.lit-ai-result')){
@@ -55,6 +55,20 @@ export function mountLiteratureAssistantLayout(container) {
    if(bounds.height>viewport.clientHeight-32)viewport.scrollTop+=bounds.top-view.top-12;
    else if(bounds.bottom>view.bottom-12)viewport.scrollTop+=bounds.bottom-view.bottom+12;
   },{signal:abort.signal});
+ }
+ const conversation=resumeConversation&&card.querySelector('[data-lit-conversation]');
+ const latest=conversation&&conversation.querySelector(':scope > .lit-ai-result[open]');
+ if(latest?.previousElementSibling?.matches('.lit-ai-result')){
+  // Mobile opens on the PDF. Position the conversation when its column first becomes visible.
+  let observer;
+  const stop=()=>observer?.disconnect();
+  const resume=()=>{
+   if(!conversation.clientHeight)return;
+   if(latest.open&&conversation.scrollTop===0)conversation.scrollTop=Math.max(0,latest.getBoundingClientRect().top-conversation.getBoundingClientRect().top-12);
+   stop();
+  };
+  if(win.ResizeObserver){observer=new win.ResizeObserver(resume);observer.observe(conversation);abort.signal.addEventListener('abort',stop,{once:true});}
+  else resume();
  }
  const studio=container.closest('.lit-reader-studio');
  if(studio){

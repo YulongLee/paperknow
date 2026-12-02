@@ -1,3 +1,4 @@
+import {readingSourceSlices} from '../dist/workspace/literature-evidence-boundaries.mjs';
 // Reading ranges are resolved by the server before model execution. The model
 // cannot expand them or grant itself new source access through prompt content.
 export function preloadLiteratureRanges(task){
@@ -12,14 +13,10 @@ export function preloadLiteratureRanges(task){
   trace.push({tool:'read_material',status:'completed',materialId:source.id,offset:start,limit:end-start,preloaded:true});
  }
  const evidence=new Map(),citationSources=materials.map(material=>{
-  const excerpts=[];let start=0;
-  while(start<material.text.length){
-   let end=Math.min(start+480,material.text.length);
-   if(end<material.text.length){const part=material.text.slice(start,end),breaks=[...part.matchAll(/[.!?。！？\n](?:\s|$)/g)],boundary=breaks.at(-1);if(boundary&&boundary.index>=160)end=start+boundary.index+1;}
-   if(material.text.length-end<5)end=material.text.length;
-   if(/[\uD800-\uDBFF]/.test(material.text[end-1]||'')&&/[\uDC00-\uDFFF]/.test(material.text[end]||''))end--;
+  const excerpts=[];
+  for(const {start,end} of readingSourceSlices(material.text,480)){
    const text=material.text.slice(start,end).trim(),excerptId='e'+(evidence.size+1);
-   if(text){const excerpt={excerptId,text};excerpts.push(excerpt);evidence.set(excerptId,{sourceId:material.id,quote:text});}start=end;
+   if(text){const excerpt={excerptId,text};excerpts.push(excerpt);evidence.set(excerptId,{sourceId:material.id,quote:text});}
   }
   return{id:material.id,name:material.name,offset:material.offset,excerpts};
  });
@@ -35,7 +32,7 @@ export function resolveReadingCitations(candidate,preloaded){
   if(c?.excerptId===undefined)return c;
   const excerpt=preloaded.evidence.get(c.excerptId);
   if(!excerpt||excerpt.sourceId!==c.sourceId||c.quote!==undefined&&c.quote!==excerpt.quote)throw Error('摘录编号与本次授权原文不一致，请从 authorizedSourceExcerpts 选择对应来源的 excerptId。');
-  return{sourceId:excerpt.sourceId,quote:excerpt.quote};
+  return{sourceId:excerpt.sourceId,quote:excerpt.quote,...(typeof c.claim==='string'?{claim:c.claim}:{})};
  })};
 }
 

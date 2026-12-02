@@ -1,3 +1,4 @@
+import {readingSourceSlices, readingDisplayCitations} from './literature-evidence-boundaries.mjs';
 import {readingModes} from './literature-reading-modes.mjs';
 export const literatureAiLimit=32000;
 // Match the server's read/answer unit grouping before preparing a paid task.
@@ -5,11 +6,27 @@ export const literatureAiLimit=32000;
 export function requireReadingCitationCoverage(materials){
  let ranges=0,size=0,quotable=false;
  const check=()=>{if(ranges&&!quotable)throw Error('本次原文范围中有一组片段不足以提供至少 5 字符的连续原文依据，请补充完整段落或调整范围后再研读。');};
- for(const material of materials)for(let start=0,text=String(material.text||'').trim();start<text.length;start+=5000){const end=Math.min(text.length,start+5000);if(ranges&&(size+end-start>6000||ranges>=6)){check();ranges=0;size=0;quotable=false;}ranges++;size+=end-start;quotable ||= text.slice(start,end).trim().length>=5;}
+ for(const material of materials){
+  const text=String(material.text||'').trim();
+  for(const {start,end} of readingSourceSlices(text,5000,'range')){
+   if(ranges&&(size+end-start>6000||ranges>=6)){
+    check();ranges=0;size=0;quotable=false;
+   }
+   ranges++;
+   size+=end-start;
+   quotable ||= text.slice(start,end).trim().length>=5;
+  }
+ }
  check();
 }
 export function literatureParagraphs(text){
- const output=[];for(const block of String(text||'').replace(/\r\n?/g,'\n').split(/\n[ \t]*\n/).map(part=>part.trim()).filter(Boolean)){let rest=block;const split=block.length>2800;while(rest.length>2800){const prefix=rest.slice(0,2800);let cut=0;for(const match of prefix.matchAll(/[。！？.!?;；]\s*|\n/g))if(match.index+match[0].length>=1400)cut=match.index+match[0].length;if(!cut)cut=2800;if(/[\uD800-\uDBFF]/.test(rest[cut-1]))cut--;output.push({text:rest.slice(0,cut).trim(),split});rest=rest.slice(cut).trimStart();}if(rest.trim())output.push({text:rest.trim(),split});}
+ const output=[];
+ for(const block of String(text||'').replace(/\r\n?/g,'\n').split(/\n[ \t]*\n/).map(part=>part.trim()).filter(Boolean)){
+  for(const {start,end} of readingSourceSlices(block,2800,'paragraph')){
+   const source=block.slice(start,end).trim();
+   if(source)output.push({text:source,split:block.length>2800});
+  }
+ }
  return output.map((part,index)=>({...part,id:'p'+(index+1),index:index+1}));
 }
 export function selectReadingMaterials(paper,start=1,end,paragraphs=literatureParagraphs(paper?.text)){
@@ -38,7 +55,7 @@ export function literatureAiExport(paper,result){
  const scope=result.sourceScope==='abstract'?'仅基于所选摘要':'仅基于所选导入正文';
  const head=[paper.title,result.operation==='translate'?'文献翻译':result.operation==='answer'?'文献问答':'文献研读',`材料范围：${scope}`,`保存时间：${result.createdAt}`,result.question?'问题：'+result.question:'',result.language?'目标语言：'+result.language:''].filter(Boolean).join('\n');
  if(result.operation==='translate')return head+'\n\n'+result.output.segments.map(part=>`【${part.id} 原文】\n${part.source}\n\n【译文】\n${part.translation}`).join('\n\n');
- const map=new Map(result.materials.map(m=>[m.id,m]));return head+'\n\n'+result.output.text+'\n\n原文依据\n'+result.output.citations.map(c=>`[${c.sourceId}] ${map.get(c.sourceId)?.name||c.sourceId}\n${c.quote}`).join('\n\n');
+ const map=new Map(result.materials.map(m=>[m.id,m]));return head+'\n\n'+result.output.text+'\n\n原文依据\n'+readingDisplayCitations(result).map(c=>`[${c.sourceId}] ${map.get(c.sourceId)?.name||c.sourceId}\n${c.quote}`).join('\n\n');
 }
 export function validateSavedLiteratureAiResults(value){
  if(value===undefined)return [];

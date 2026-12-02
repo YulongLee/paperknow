@@ -45,3 +45,39 @@ test('answer correction feedback identifies invalid quote length and exact-copy 
  check=validateToolCandidate(candidate('This quote is not present.'),value,unit);assert.equal(check.valid,false);assert.equal(check.feedback.reading.code,'quote_not_exact');
  assert.equal(validateToolCandidate(candidate('Actual source evidence.'),value,unit).valid,true);
 });
+
+test('explicit Chinese/English figure and table numbers retrieve the caption and its intact neighboring data, not similarly numbered material',()=>{
+ const source=paper([
+  'Table 40: Qualitatively different data.', 'Wrong setup  Score  1',
+  '表 4.1：另一个实验', '其他实验  0.2',
+  'Figure 4: A drawing, not a score.','Unrelated background.',
+  '## Table 4: English parsing accuracy','Model  Training  Score    Four layers  WSJ only  91.3    Four layers  Semi-supervised  92.7',
+  'The outcomes are reported in Table 4.',
+  '图 10：另一个模型。','Other figure content.',
+  '图 1：编码器与解码器。','图 1 左右分别展示编码器和解码器。'
+ ].join('\n\n'));
+ for(const query of ['表４说明了什么？','Explain Table 4.']){
+  const result=retrieveLiteratureMaterials(source,query,{maxSources:2});
+  assert.deepEqual(result.map(m=>m.id),['p7','p8']);
+  assert.ok(result.every(m=>source.text.includes(m.text)));
+ }
+ assert.deepEqual(retrieveLiteratureMaterials(source,'How do I read Fig. 1?',{maxSources:2}).map(x=>x.id),['p12','p13']);
+ assert.deepEqual(retrieveLiteratureMaterials(source,'这两个分数为什么不一样？',{previousQuestion:'表 4 中的数据',maxSources:2}).map(x=>x.id),['p7','p8']);
+ assert.throws(()=>retrieveLiteratureMaterials(source,'Table 1',{maxSources:2}),/未找到.*表 1/);
+ assert.deepEqual(retrieveLiteratureMaterials(source,'图 10',{maxSources:1}).map(x=>x.id),['p10']);
+});
+
+test('when a PDF table precedes the caption or captions are unavailable, the direct source still wins',()=>{
+ const p=paper('Another unrelated paragraph.\n\n| Variant | Score |\n| 4 layers | 92.7 |\n\n表2：分组统计结果。\n\nAnother unrelated paragraph.\n\nThe result in Figure 7 applies only to the test split.');
+ const selected=retrieveLiteratureMaterials(p,'What does Table 2 show?',{maxSources:2});
+ assert.deepEqual(selected.map(m=>m.id),['p2','p3']);
+ assert.deepEqual(retrieveLiteratureMaterials(p,'图 7 说明了什么？',{maxSources:1}).map(m=>m.id),['p5']);
+ assert.throws(()=>retrieveLiteratureMaterials(p,'图 8 说明了什么？'),/核对编号/);
+});
+
+test('caption labels outrank an earlier sentence starting with the same label, and missing comparison targets are disclosed',()=>{
+ const p=paper('Table 4 appears later in this paper.\n\nTable 4. Observed trial outcomes\n\n| Condition | Outcome |\n| Baseline | 44 |\n\nFigure 1: Study design.');
+ assert.equal(retrieveLiteratureMaterials(p,'表 4：结果是多少？',{maxSources:1})[0].id,'p2');
+ assert.deepEqual(retrieveLiteratureMaterials(p,'比较表 4 和图 1',{maxSources:2}).map(r=>r.id),['p2','p4']);
+ assert.throws(()=>retrieveLiteratureMaterials(p,'比较表 4 和表 3'),/未找到“表 3”/);
+});

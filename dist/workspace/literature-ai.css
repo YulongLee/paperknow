@@ -30,3 +30,7 @@ body.hub-theme-dark .lit-reader-studio{--lit-soft:var(--pk-surface-soft,#1e2b40)
 .lit-ai-results>.lit-ai-empty[hidden]{display:none!important}
 
 .lit-ai-price{margin:4px 0 6px;color:#536789;font-size:12px;line-height:1.45}
+
+.lit-assistant-response .lit-answer-citation{display:inline-block;max-width:100%;vertical-align:baseline;margin-inline-start:.35em;padding:0 .45em;border-radius:.35em;background:#edf3ff;color:#274e93;font-size:.8em;font-weight:600;line-height:1.65;overflow-wrap:anywhere;text-decoration:none}
+.lit-assistant-response .lit-answer-citation:hover,.lit-assistant-response .lit-answer-citation:focus-visible{text-decoration:underline}
+.lit-answer-table{max-width:100%;overflow-x:auto;margin:.65em 0}.lit-answer-table table{width:100%;border-collapse:collapse;font-size:.95em}.lit-answer-table :is(td,th){padding:.4em .6em;text-align:start;vertical-align:top;border-bottom:1px solid #dce5f3}.lit-answer-table th{background:#f3f6fc}

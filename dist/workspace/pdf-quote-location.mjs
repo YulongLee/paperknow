@@ -1,8 +1,8 @@
 const normalized=text=>String(text||'').normalize('NFKC').replace(/\\(?:cdot|times|left|right|sqrt|frac|operatorname|mathrm|mathbf|mathbb|text)\b/g,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 // Only exact normalized text is accepted. Ambiguous or scanned content never
 // guesses a page. Returned geometry comes from the actual PDF text layer.
-function exactQuote(lines,quote){
- const target=normalized(quote);if(target.length<12)return null;
+function exactQuote(lines,quote,minLength=12){
+ const target=normalized(quote);if(target.length<minLength)return null;
  const pages=new Map();for(const line of lines){const list=pages.get(line.page)||[];list.push(line);pages.set(line.page,list);}
  const matches=[];
  for(const [page,items]of pages){let text='';const spans=items.map(line=>{const start=text.length;text+=normalized(line.text);return{line,start,end:text.length};});
@@ -11,8 +11,9 @@ function exactQuote(lines,quote){
  }
  return matches.length===1?matches[0]:null;
 }
-export function locatePdfQuote(lines,quote){
- const exact=exactQuote(lines,quote);if(exact)return exact;
+export function locatePdfQuote(lines,quote,page){
+ if(Number.isInteger(page))lines=lines.filter(line=>line.page===page);
+ const exact=exactQuote(lines,quote,Number.isInteger(page)?5:12);if(exact)return exact;
  // PDF and LaTeX can order fraction/superscript glyphs differently. Locate a
  // long verbatim prose anchor around the equation, never approximate the math
  // or guess a page from a paragraph number. Ambiguous anchors remain rejected.
