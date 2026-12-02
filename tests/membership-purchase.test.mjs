@@ -23,7 +23,7 @@ test('no published membership keeps clearly labelled reference tiers without inv
 test('published memberships use one neutral checkout entry regardless of channel availability',async()=>{const dom=setup(),options=catalogue();options.enabled=false;options.channels.forEach(c=>c.ready=false);options.products.push(memberProduct('premium'));dom.window.fetch=async()=>({ok:true,json:async()=>options});mountMemberPlans();await settle();const card=document.querySelector('[data-member-product="premium"]');assert.equal(card.querySelector('a.btn').getAttribute('href'),'#membership/pay?product=premium');assert.equal(card.querySelector('a.btn').textContent.trim(),'确认购买');assert.doesNotMatch(document.querySelector('.dashboard').textContent,/微信|支付宝|支付渠道待开通/);assert.equal(localStorage.length,0);dom.window.close();});
 test('late membership catalogue cannot overwrite a subsequent route',async()=>{const dom=setup();let resolveResponse,signal;dom.window.fetch=async(_url,request)=>{signal=request.signal;return new Promise(resolve=>{resolveResponse=resolve;});};mountMemberPlans();await settle();window.history.replaceState(null,'','#assets');window.dispatchEvent(new window.HashChangeEvent('hashchange'));document.querySelector('.dashboard').innerHTML='<p>文件管理页面</p>';const options=catalogue();options.products.push(memberProduct('basic'));resolveResponse({ok:true,json:async()=>options});await settle();assert.equal(signal.aborted,true);assert.equal(document.querySelector('.dashboard').textContent,'文件管理页面');assert.equal(localStorage.length,0);dom.window.close();});
 test('membership catalogue timeout preserves references and ignores a late response even if abort is not respected',async()=>{const dom=setup();let timeoutCallback,resolveResponse,signal;const originalSetTimeout=window.setTimeout.bind(window);window.setTimeout=(callback,delay,...args)=>{if(delay===12000){timeoutCallback=callback;return 998;}return originalSetTimeout(callback,delay,...args);};dom.window.fetch=async(_url,request)=>{signal=request.signal;return new Promise(resolve=>{resolveResponse=resolve;});};mountMemberPlans();await settle();timeoutCallback();assert.equal(signal.aborted,true);assert.match(document.querySelector('[data-member-status]').textContent,/正式会员信息暂未取得/);const options=catalogue();options.products.push(memberProduct('basic'));resolveResponse({ok:true,json:async()=>options});await settle();assert.equal(document.querySelectorAll('[data-member-product]').length,0);assert.equal(document.querySelectorAll('.purchase-plan').length,3);assert.equal(localStorage.length,0);dom.window.close();});
-test('bundles preserve independent prices and service counts',()=>{const dom=setup();mountCommerce('bundles');assert.equal(document.querySelectorAll('.purchase-plan').length,6);assert.match(document.querySelector('.dashboard').textContent,/¥79/);assert.match(document.querySelector('.dashboard').textContent,/¥9\.9/);assert.match(document.querySelector('.dashboard').textContent,/¥19\.9/);assert.match(document.querySelector('.dashboard').textContent,/¥29\.9/);assert.match(document.querySelector('.dashboard').textContent,/90 天/);assert.ok([...document.querySelectorAll('a')].some(a=>a.getAttribute('href')==='#membership/checkout?kind=bundle&plan=reading&quantity=1'));dom.window.close();});
+test('bundles preserve independent prices and service counts',()=>{const dom=setup();mountCommerce('bundles');assert.equal(document.querySelectorAll('.purchase-plan').length,5);assert.match(document.querySelector('.dashboard').textContent,/¥79/);assert.doesNotMatch(document.querySelector('.dashboard').textContent,/¥9\.9/);assert.match(document.querySelector('.dashboard').textContent,/¥19\.9/);assert.match(document.querySelector('.dashboard').textContent,/¥29\.9/);assert.match(document.querySelector('.dashboard').textContent,/90 天/);assert.equal(document.querySelector('a[href*="kind=bundle&plan=reading"]'),null);dom.window.close();});
 test('quantity updates a current research reference total, rejects fractions and preserves product',()=>{const dom=setup();mountMemberCheckout('polishing',2,'bundle');assert.equal(document.querySelector('#reference-total').textContent,'¥39.8');const input=document.querySelector('#purchase-quantity');input.value='1.5';input.oninput();assert.equal(document.querySelector('#reference-total').textContent,'—');input.value='3';input.oninput();assert.equal(location.hash,'#membership/checkout?kind=bundle&plan=polishing&quantity=3');assert.equal(document.querySelector('#reference-total').textContent,'¥59.7');assert.equal(document.querySelector('.purchase-confirm button').disabled,true);assert.equal(localStorage.length,0);dom.window.close();});
 test('credit packs use the three approved prices without changing account balances',async()=>{const dom=setup();mountCommerce('recharge');await settle();assert.equal(document.querySelector('#credit-custom'),null);assert.deepEqual([...document.querySelectorAll('[data-credit]')].map(b=>Number(b.dataset.credit)),[200,500,1000]);for(const [credits,price] of [[200,20],[500,50],[1000,100]]){document.querySelector(`[data-credit="${credits}"]`).click();assert.equal(document.querySelector('#credit-selected-amount').textContent,String(credits));assert.equal(document.querySelector('#credit-selected-price').textContent,String(price));assert.match(document.querySelector('#credit-summary').textContent,new RegExp(`${credits} 科研积分，支付金额 ¥${price}\\.00`));assert.equal(document.querySelector('#credit-checkout').getAttribute('href'),`#membership/pay?product=credits-${credits}`);}assert.match(document.querySelector('.commerce-credit-use-note').textContent,/任务成功后结算/);assert.equal(localStorage.length,0);dom.window.close();});
 test('credit purchase chooses only the product and defers payment method to checkout',async()=>{const dom=setup();mountCommerce('recharge');await settle();document.querySelector('[data-credit="500"]').click();assert.equal(document.querySelectorAll('[data-credit-provider]').length,0);assert.equal(document.querySelector('#credit-checkout').getAttribute('href'),'#membership/pay?product=credits-500');assert.doesNotMatch(document.querySelector('.dashboard').textContent,/微信|支付宝/);assert.equal(location.hash,'#membership/plans');assert.equal(document.querySelectorAll('.payment-qr').length,0);assert.equal(dom.requests.filter(r=>r.method!=='GET').length,0);assert.equal(localStorage.length,0);dom.window.close();});
@@ -88,8 +88,8 @@ test('launch member reference totals use integer cents and identify the exact pe
 test('launch bundle references contain real service counts without promoting unconnected database detection',async()=>{
  const dom=setup();try{
   mountCommerce('bundles');await settle();
-  assert.deepEqual([...document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan h3')].map(node=>node.textContent),['文献研读套餐','论文润色套餐','科研演示套餐']);
-  assert.deepEqual([...document.querySelectorAll('[data-bundle-plan-grid] .commerce-center-feature-label>span')].map(node=>node.textContent),['12 次总额度','25 次总额度','28 次总额度']);
+  assert.deepEqual([...document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan h3')].map(node=>node.textContent),['论文润色套餐','科研演示套餐']);
+  assert.deepEqual([...document.querySelectorAll('[data-bundle-plan-grid] .commerce-center-feature-label>span')].map(node=>node.textContent),['25 次总额度','28 次总额度']);
   assert.equal(document.querySelector('[data-bundle-plan-grid] a[href*="membership/pay"]'),null);
   assert.doesNotMatch(document.querySelector('[data-bundle-plan-grid]').textContent,/旗舰版查重|AIGC 检测|无限|保证通过/);
   assert.equal(localStorage.length,0);
@@ -110,7 +110,7 @@ test('an already published custom bundle stays discoverable without replacing re
  const dom=setup(),options=catalogue();try{
   const bundle=(id,extra={})=>({id,title:'自定义科研套餐 <img src=x>',description:'后台已经发布的真实说明',status:'active',currency:'CNY',priceCents:2350,durationDays:60,entitlementType:'bundle',bundleItems:[{key:'literature-read',title:'文献解读',quantity:7}],...extra});
   options.products.push(bundle('research-custom'),bundle('paused-custom',{purchasable:false}));dom.window.fetch=async()=>({ok:true,json:async()=>options});
-  mountCommerce('bundles');await settle();const card=document.querySelector('[data-bundle-product="research-custom"]');assert.ok(card);assert.equal(card.querySelector('h3').textContent,'自定义科研套餐 <img src=x>');assert.match(card.textContent,/¥23.5/);assert.match(card.textContent,/60 天/);assert.match(card.textContent,/文献解读 × 7/);assert.equal(card.querySelector('a').getAttribute('href'),'#membership/pay?product=research-custom');assert.equal(card.querySelector('img'),null);assert.equal(document.querySelector('[data-bundle-product="paused-custom"]'),null);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,4);assert.equal(localStorage.length,0);
+  mountCommerce('bundles');await settle();const card=document.querySelector('[data-bundle-product="research-custom"]');assert.ok(card);assert.equal(card.querySelector('h3').textContent,'自定义科研套餐 <img src=x>');assert.match(card.textContent,/¥23.5/);assert.match(card.textContent,/60 天/);assert.match(card.textContent,/文献解读 × 7/);assert.equal(card.querySelector('a').getAttribute('href'),'#membership/pay?product=research-custom');assert.equal(card.querySelector('img'),null);assert.equal(document.querySelector('[data-bundle-product="paused-custom"]'),null);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,3);assert.equal(localStorage.length,0);
  }finally{dom.window.close();}
 });
 
@@ -119,14 +119,14 @@ test('the main bundle catalogue shows approved prices and discoverable family ta
   mountCommerce('bundles');await settle();
   const nav=document.querySelector('nav[aria-label="专项套餐类型"]');assert.ok(nav);assert.equal(nav.querySelector('[data-bundle-mode="detect"]').getAttribute('aria-current'),'page');assert.equal(nav.querySelector('[data-bundle-mode="writing"]').getAttribute('href'),'#membership/bundles?mode=writing');
   assert.deepEqual([...document.querySelectorAll('[data-revision-bundle] .purchase-price b')].map(node=>node.textContent),['¥59','¥79','¥99']);
-  assert.equal(document.querySelector('[data-revision-bundle-offers] a[href*="membership/pay"]'),null);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,3);assert.ok(dom.requests.every(request=>request.method==='GET'));
+  assert.equal(document.querySelector('[data-revision-bundle-offers] a[href*="membership/pay"]'),null);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,2);assert.ok(dom.requests.every(request=>request.method==='GET'));
  }finally{dom.window.close();}
 });
 
 test('old unlisted detection links keep the three specialist plans with approved prices and no payment actions',async()=>{
  const dom=setup();try{
   window.history.replaceState(null,'','#membership/bundles?mode=detect');mountCommerce('bundles');await settle();
-  assert.equal(document.querySelectorAll('[data-revision-bundle-offers]').length,1);assert.equal(document.querySelectorAll('[data-revision-bundle]').length,3);assert.equal(document.querySelectorAll('[data-revision-bundle-state="unpublished"]').length,3);assert.equal(document.querySelectorAll('[data-bundle-offers]').length,1);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,3);
+  assert.equal(document.querySelectorAll('[data-revision-bundle-offers]').length,1);assert.equal(document.querySelectorAll('[data-revision-bundle]').length,3);assert.equal(document.querySelectorAll('[data-revision-bundle-state="unpublished"]').length,3);assert.equal(document.querySelectorAll('[data-bundle-offers]').length,1);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,2);
   assert.equal(document.querySelector('[data-bundle-mode="detect"]').getAttribute('aria-current'),'page');assert.ok(document.querySelector('a[href="#membership/bundles"]'));assert.equal(document.querySelector('[data-revision-bundle-offers] a[href*="membership/pay"]'),null);assert.match(document.querySelector('[data-revision-bundle-offers]').textContent,/¥99/);
   mountMemberCheckout('dual',2,'bundle');await settle();assert.match(document.querySelector('.purchase-summary').textContent,/方案价格¥99 \/ 180 天/);assert.equal(document.querySelector('#reference-total').textContent,'¥198');assert.equal(document.querySelector('#purchase-quantity').disabled,true);assert.match(document.querySelector('.purchase-checkout-features').textContent,/AIGC\+重复率双降.*2/);assert.match(document.querySelector('.dashboard').textContent,/方案预览 · 未上架/);assert.equal(document.querySelector('.purchase-confirm button').disabled,true);assert.equal(dom.requests.some(request=>request.method!=='GET'),false);
  }finally{dom.window.close();}
@@ -142,7 +142,7 @@ test('the default specialist catalogue contains the three retained plans once al
   assert.equal(document.querySelectorAll('[data-revision-bundle-offers]').length,1);
   assert.equal(document.querySelectorAll('[data-revision-bundle]').length,3);
   assert.equal(document.querySelector('[data-revision-bundle-offers]').dataset.revisionBundleContext,'membership');
-  assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,3);
+  assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,2);
   assert.equal(document.querySelector('.commerce-center-tab-bundles strong').textContent,'专项套餐');
   assert.deepEqual([...document.querySelectorAll('[data-revision-bundle] h3')].map(node=>node.textContent),['查重优化套餐','AI 表达优化套餐','双向优化套餐']);
   assert.ok(document.querySelector('[data-revision-bundle-offers]').compareDocumentPosition(document.querySelector('[data-bundle-offers]'))&window.Node.DOCUMENT_POSITION_FOLLOWING);
@@ -152,10 +152,10 @@ test('the default specialist catalogue contains the three retained plans once al
  }finally{dom.window.close();}
 });
 
-test('the writing catalogue uses four specialist cards and preserves the same three research offers',async()=>{
+test('the writing catalogue uses four specialist cards and preserves the two additional research offers',async()=>{
  const dom=setup();try{
   window.history.replaceState(null,'','#membership/bundles?mode=writing');mountCommerce('bundles');await settle();
-  assert.equal(document.querySelectorAll('[data-revision-bundle-offers]').length,1);assert.equal(document.querySelector('[data-revision-bundle-offers]').dataset.revisionBundleFamily,'writing');assert.equal(document.querySelectorAll('[data-revision-bundle]').length,4);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,3);assert.match(document.querySelector('[data-revision-bundle-offers]').textContent,/专科写作套餐/);assert.equal(dom.requests.length,2);assert.ok(dom.requests.every(request=>request.method==='GET'));assert.equal(document.querySelector('[data-revision-bundle-offers] a[href*="membership/pay"]'),null);
+  assert.equal(document.querySelectorAll('[data-revision-bundle-offers]').length,1);assert.equal(document.querySelector('[data-revision-bundle-offers]').dataset.revisionBundleFamily,'writing');assert.equal(document.querySelectorAll('[data-revision-bundle]').length,4);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,2);assert.match(document.querySelector('[data-revision-bundle-offers]').textContent,/专科写作套餐/);assert.equal(dom.requests.length,2);assert.ok(dom.requests.every(request=>request.method==='GET'));assert.equal(document.querySelector('[data-revision-bundle-offers] a[href*="membership/pay"]'),null);
  }finally{dom.window.close();}
 });
 
@@ -178,7 +178,7 @@ test('repeated specialist mounts clean up both readers and switching purchase ta
 test('all specialist cards use the shared research purchase layout and the same guarded detail route',async()=>{
  const dom=setup();try{
   window.history.replaceState(null,'','#membership/bundles');localStorage.setItem('paperknow-drafts','[{"id":"unchanged"}]');mountCommerce('bundles');await settle();
-  const cards=[...document.querySelectorAll('.purchase-plan')];assert.equal(cards.length,6);
+  const cards=[...document.querySelectorAll('.purchase-plan')];assert.equal(cards.length,5);
   for(const card of cards){for(const selector of ['.commerce-center-plan-cover','.purchase-price','.commerce-center-plan-body','.commerce-center-feature-label','ul','.btn.full','.commerce-center-plan-footnote'])assert.ok(card.querySelector(selector),selector);assert.ok(card.querySelector('.btn.full').getAttribute('href').startsWith('#membership/checkout?kind=bundle&plan='));}
   assert.equal(document.querySelector('[data-revision-bundle-details],.revision-bundle-art,.revision-bundle-price,.revision-bundle-card'),null);
   const before=dom.requests.length;
@@ -213,8 +213,8 @@ test('switching specialist families preserves one shared purchase layout and the
    window.history.replaceState(null,'','#membership/bundles?mode='+family);const mounted=mountCommerce('bundles');await settle();
    const section=document.querySelector('[data-revision-bundle-offers]'),nav=document.querySelector('nav[aria-label="专项套餐类型"]'),research=document.querySelector('[data-bundle-offers]');
    assert.equal(document.querySelectorAll('[data-revision-bundle-offers]').length,1);assert.equal(section.dataset.revisionBundleFamily,family);assert.equal(section.dataset.specialistPanel,family);assert.equal(section.querySelectorAll('[data-revision-bundle]').length,count);
-   assert.equal(nav.querySelectorAll('a').length,2);assert.equal(nav.querySelectorAll('[aria-current="page"]').length,1);assert.equal(nav.querySelector('[aria-current="page"]').dataset.bundleMode,family);
-   assert.equal(section.querySelectorAll('.purchase-plans.commerce-center-plan-grid').length,1);assert.equal(research.querySelectorAll('.purchase-plan').length,3);assert.ok(section.compareDocumentPosition(research)&window.Node.DOCUMENT_POSITION_FOLLOWING);
+   assert.equal(nav.querySelectorAll('a').length,3);assert.equal(nav.querySelectorAll('[aria-current="page"]').length,1);assert.equal(nav.querySelector('[aria-current="page"]').dataset.bundleMode,family);
+   assert.equal(section.querySelectorAll('.purchase-plans.commerce-center-plan-grid').length,1);assert.equal(research.querySelectorAll('.purchase-plan').length,2);assert.ok(section.compareDocumentPosition(research)&window.Node.DOCUMENT_POSITION_FOLLOWING);
    const frame=card=>[card.tagName,[...card.classList].filter(name=>!/^commerce-center-plan-(rewrite|reduce|dual|junior|bachelor|master|doctor)$/.test(name)&&name!=='featured').sort(),[...card.children].map(node=>node.className),[...card.querySelector('.commerce-center-plan-body').children].map(node=>node.tagName)];
    for(const card of section.querySelectorAll('[data-revision-bundle]')){const current=frame(card);if(detectFrame)assert.deepEqual(current,detectFrame);else detectFrame=current;assert.match(card.querySelector('.purchase-price span').textContent,/180 天/);assert.match(card.querySelector('.btn').getAttribute('href'),/^#membership\/checkout\?kind=bundle&plan=[a-z]+&quantity=1$/);}
    if(researchMarkup)assert.equal(research.innerHTML,researchMarkup);else researchMarkup=research.innerHTML;
@@ -234,8 +234,81 @@ test('all seven published specialist products use exact server quotas and neutra
    window.history.replaceState(null,'','#membership/bundles?mode='+family);const mounted=mountCommerce('bundles');await settle();
    const root=document.querySelector('[data-revision-bundle-offers]'),cards=[...root.querySelectorAll('[data-bundle-product]')];assert.equal(cards.length,count);assert.match(root.querySelector('[role="status"]').textContent,new RegExp(count+' 个套餐已上架'));
    for(const card of cards){const product=products.find(product=>product.id===card.dataset.bundleProduct);seen.push(product.id);assert.equal(card.querySelector('h3').textContent,product.title);assert.equal(card.querySelector('.purchase-price b').textContent,'¥'+product.priceCents/100);assert.match(card.querySelector('.commerce-center-audience').textContent,/180 天/);assert.deepEqual([...card.querySelectorAll('ul li')].map(node=>node.textContent),product.bundleItems.map(item=>item.title+' × '+item.quantity));assert.equal(card.querySelector('.btn').getAttribute('href'),'#membership/pay?product='+product.id);assert.match(card.querySelector('.btn').textContent,/确认购买/);assert.equal(card.querySelectorAll('.commerce-supported-payment,[data-credit-provider],input,button').length,0);}
-   assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,3);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] [data-bundle-product]').length,0);assert.doesNotMatch(document.querySelector('.dashboard').textContent,/微信|支付宝|旗舰版|待开放|保证通过/);mounted.dispose();
+   assert.equal(document.querySelectorAll('[data-bundle-plan-grid] .purchase-plan').length,2);assert.equal(document.querySelectorAll('[data-bundle-plan-grid] [data-bundle-product]').length,0);assert.doesNotMatch(document.querySelector('.dashboard').textContent,/微信|支付宝|旗舰版|待开放|保证通过/);mounted.dispose();
   }
   assert.deepEqual(seen,products.map(product=>product.id));assert.equal(new Set(seen).size,7);assert.equal(dom.requests.length,4);assert.ok(dom.requests.every(request=>request.method==='GET'&&request.url==='/api/payments/options'&&request.cache==='no-store'));assert.equal(localStorage.length,0);
+ }finally{dom.window.close();}
+});
+
+test('the reading package uses only the live membership price, period, quotas and checkout',async()=>{
+ const dom=setup();
+ try{
+  const options=catalogue();
+  options.products.push(memberProduct('reading-v1',{
+   title:'研读会员 <b>春季</b>',priceCents:3912,
+   membershipItems:[
+    {key:'light-ai',title:'轻量 AI 共用次数',quantity:72},
+    {key:'translation-pages',title:'整篇翻译',quantity:32},
+    {key:'parse-pages',title:'PDF 解析',quantity:90},
+    {key:'cloud-mb',title:'云文件容量',quantity:3072}
+   ]
+  }),memberProduct('professional-v1'),bundleProduct('bundle-reading'));
+  let resolveCatalogue;
+  dom.window.fetch=(url,request)=>{
+   dom.requests.push({url,...request});
+   return new Promise(resolve=>{resolveCatalogue=resolve;});
+  };
+  window.history.replaceState(null,'','#membership/bundles?mode=reading');
+  const page=mountCommerce('bundles');
+  await settle();
+  const panel=document.querySelector('[data-reading-pack]');
+  assert.equal(document.querySelector('[data-bundle-mode][aria-current]').dataset.bundleMode,'reading');
+  assert.equal(document.querySelector('[data-revision-bundle-offers],[data-bundle-plan-grid]'),null);
+  assert.doesNotMatch(panel.textContent,/¥/);
+  assert.equal(panel.querySelector('a'),null);
+  resolveCatalogue({ok:true,json:async()=>options});
+  await settle();
+  assert.match(panel.textContent,/¥39.12.*45 天/);
+  assert.deepEqual([...panel.querySelectorAll('dd')].map(el=>el.textContent),['72 次','32 页','90 页','3 GB']);
+  assert.match(panel.querySelector('details').textContent,/研读会员 <b>春季<\/b>/);
+  assert.match(panel.querySelector('.commerce-reading-price').textContent,/不自动续费/);
+  assert.match(panel.querySelector('.commerce-reading-usage').textContent,/问答、总结和片段翻译共用.*整篇翻译按原文页数/);
+  assert.match(panel.querySelector('details').textContent,/下一周期/);
+  assert.equal(panel.querySelector('details b'),null);
+  assert.equal(panel.querySelector('a').getAttribute('href'),'#membership/pay?product=reading-v1');
+  assert.equal(document.querySelectorAll('a[href*="membership/pay"]').length,1);
+  assert.deepEqual(dom.requests.map(request=>[request.url,request.method]),[['/api/payments/options','GET']]);
+  page.dispose();
+ }finally{dom.window.close();}
+});
+
+test('the reading package withholds purchase when the listing, catalogue or payment channel is unavailable',async()=>{
+ const dom=setup(),member=memberProduct('reading-v1'),legacy=bundleProduct('bundle-reading');
+ try{
+  window.history.replaceState(null,'','#membership/bundles?mode=reading');
+  const base={...catalogue(),products:[member]};
+  const cases=[
+   [null,'无法加载'],
+   [{...base,products:[legacy,memberProduct('professional-v1')]},'暂不可购买'],
+   [{...base,products:[{...member,status:'inactive'}]},'暂不可购买'],
+   [{...base,products:[{...member,purchasable:false}]},'暂不可购买'],
+   [{...base,products:[member,member]},'暂不可购买'],
+   [{...base,products:[{...member,priceCents:0}]},'暂不可购买'],
+   [{...base,products:[bundleProduct('reading-v1')]},'暂不可购买'],
+   [{...base,products:[{...member,entitlementType:'bundle'}]},'暂不可购买'],
+   [{...base,products:[{...member,durationDays:14}]},'暂不可购买'],
+   [{...base,channels:[{provider:'unknown',ready:true},{provider:'wechat',ready:false}]},'支付暂不可用'],
+   [{...base,enabled:false},'支付暂不可用']
+  ];
+  for(const [options,message] of cases){
+   dom.window.fetch=async()=>({ok:options!==null,json:async()=>options});
+   const page=mountCommerce('bundles');
+   await settle();
+   const panel=document.querySelector('[data-reading-pack]');
+   assert.match(panel.querySelector('[role="status"]').textContent,new RegExp(message));
+   assert.equal(panel.querySelector('a'),null);
+   if(message!=='支付暂不可用')assert.doesNotMatch(panel.textContent,/¥/);
+   page.dispose();
+  }
  }finally{dom.window.close();}
 });

@@ -1,7 +1,8 @@
+import {literaturePlansHref} from './literature-billing-catalog.mjs';
 import {icon} from './ui.mjs';
 
 // Rearrange existing controls without replacing their handlers or task state.
-export function mountLiteratureAssistantLayout(container,{resumeConversation=false}={}) {
+export function mountLiteratureAssistantLayout(container,{resumeConversation=false,onPlanReturn}={}) {
  const doc=container.ownerDocument,win=doc.defaultView,abort=new win.AbortController();
  if(!doc.querySelector('link[data-lit-assistant-layout]')){
   const link=doc.createElement('link');link.rel='stylesheet';link.href='/workspace/literature-assistant-layout.css';link.dataset.litAssistantLayout='';doc.head.append(link);
@@ -43,7 +44,18 @@ export function mountLiteratureAssistantLayout(container,{resumeConversation=fal
  const quick=inputs.querySelector('.lit-ai-quick-questions'),empty=card.querySelector('.lit-ai-results>.lit-ai-empty');
  if(quick){if(empty && quick.childElementCount)empty.append(quick);else quick.hidden=true;}
  const send=actions.querySelector('[data-lit-ai-open]');if(send&&question){send.innerHTML=icon('send',17)+'<span>发送</span>';send.setAttribute('aria-label','发送问题');}
- actions.querySelector(':scope>span')?.remove();footer.append(actions);const price=card.querySelector('[data-lit-price]');composer.append(inputs);if(price)composer.append(price);composer.append(footer);card.append(composer);
+ actions.querySelector(':scope>span')?.remove();footer.append(actions);
+ composer.append(inputs);
+ const price=card.querySelector('[data-lit-price]');
+ if(price){
+  const row=doc.createElement('div');row.className='lit-assistant-price-row';
+  const link=doc.createElement('a');link.href=literaturePlansHref;link.target='_blank';link.rel='noopener';
+  link.textContent='文献研读包';link.setAttribute('aria-label','文献研读包（在新窗口打开）');
+  // Keep the paper and unsent question in this window, then refresh its quote after a purchase.
+  if(onPlanReturn)link.addEventListener('click',()=>win.addEventListener('focus',onPlanReturn,{once:true,signal:abort.signal}));
+  row.append(price,link);composer.append(row);
+ }
+ composer.append(footer);card.append(composer);
  for(const result of card.querySelectorAll('.lit-ai-result')){
   const toolbar=doc.createElement('div');toolbar.className='lit-assistant-result-toolbar';
   const copy=result.querySelector('.lit-assistant-result-tools'),evidence=result.querySelector('.lit-assistant-evidence'),more=result.querySelector('.lit-assistant-more'),edit=result.querySelector('.lit-assistant-edit'),exports=result.querySelector('.lit-assistant-export');

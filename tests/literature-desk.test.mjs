@@ -49,6 +49,23 @@ test('the entrance combines search, upload and saved papers without another oper
  const filter=f.$('[data-desk-filter]');filter.focus();f.input('[data-desk-filter]','missing');assert.equal(f.$('.lit-desk-file'),null);assert.equal(f.w.document.activeElement,filter);f.input('[data-desk-filter]','Original Author');assert.ok(f.$('.lit-desk-file'));assert.equal(f.papers()[0].notes[0].text,'Keep my research note.');
 });
 
+test('the desk opens reading plans and the reader keeps its question while checking a plan',async t=>{
+ const f=fixture(t),desk=mountLiteratureLanding(f.ctx,{fetcher:f.fetcher});await desk.ready;
+ const href='#membership/bundles?mode=reading';
+ assert.equal(f.$('.lit-desk-actions .lit-desk-plan').getAttribute('href'),href);
+ assert.equal(f.$('.lit-desk-actions .lit-desk-manage').getAttribute('href'),'#category/literature?view=library');
+ disposeLiteraturePages();mountLiteratureReader('saved-paper',f.ctx,'answer');
+ const question='Which result does the paper report?';
+ f.input('[data-lit-ai-question]',question);
+ await until(()=>/本次消耗/.test(f.$('[data-lit-price]')?.textContent||''));
+ const countQuotes=()=>f.calls.filter(call=>call.path==='/tool-runs/quote-preview'||call.path==='/tool-runs/quote').length;
+ const link=f.$('.lit-assistant-price-row a'),before=countQuotes();
+ assert.equal(link.getAttribute('href'),href);assert.equal(link.target,'_blank');assert.equal(link.rel,'noopener');
+ link.click();f.w.dispatchEvent(new f.w.Event('focus'));
+ await until(()=>countQuotes()>before);
+ assert.equal(f.$('[data-lit-ai-question]').value,question);assert.equal(f.jobs.size,0);
+});
+
 test('direct upload keeps existing notes and completes its queue row without automatic navigation',async t=>{
  const f=fixture(t);let release,reads=0,stores=0;const pending=new Promise(resolve=>release=resolve),file={name:'New research.txt',size:source.length};
  const ui=mountLiteratureLanding(f.ctx,{fetcher:f.fetcher,importDocument:async()=>{reads++;await pending;return {text:source,warnings:[]};},saveOriginal:async()=>{stores++;return {originalFileId:'original-id',originalOwnerId:'owner'};}});await ui.ready;

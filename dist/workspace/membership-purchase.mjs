@@ -1,6 +1,6 @@
 import {mountCreditRedemption} from './credit-redemption.mjs';
 import {servicePricingEntry} from './service-pricing.mjs';
-import {entitlementLabel} from './v1-pricing.mjs';
+import {entitlementLabel,entitlementUnit} from './v1-pricing.mjs';
 import {commercialBundleOffers} from './commercial-offers.mjs';
 import {v1MemberOffers as commercialMemberOffers} from './v1-pricing.mjs';
 import {specialistWritingOffers} from './specialist-commercial-offers.mjs';
@@ -23,8 +23,12 @@ export const memberPlans=[
 export const launchBundles=commercialBundleOffers.map(planFromOffer);
 export const serviceBundles=revisionBundlePlans.map(plan=>({...plan,price:plan.priceCents/100}));
 export const writingBundles=specialistWritingOffers.map(planFromOffer);
+const researchBundlePlans=launchBundles.filter(plan=>plan.id!=='reading');
 const bundleCatalog=[...launchBundles,...serviceBundles,...writingBundles];
-function bundleKinds(mode){return `<nav class="purchase-kind-tabs commerce-center-kind-tabs" aria-label="专项套餐类型"><a href="#membership/bundles?mode=detect" data-bundle-mode="detect" ${mode!=='writing'?'aria-current="page"':''}>查降套餐</a><a href="#membership/bundles?mode=writing" data-bundle-mode="writing" ${mode==='writing'?'aria-current="page"':''}>写作套餐</a></nav>`;}
+function bundleKinds(mode){
+ const families=[['detect','查降套餐'],['writing','写作套餐'],['reading','文献研读']];
+ return `<nav class="purchase-kind-tabs commerce-center-kind-tabs" aria-label="专项套餐类型">${families.map(([key,title])=>`<a href="#membership/bundles?mode=${key}" data-bundle-mode="${key}" ${mode===key?'aria-current="page"':''}>${title}</a>`).join('')}</nav>`;
+}
 export function purchaseSelection(plan,quantity=1,kind='member'){
  const selected=(kind==='bundle'?bundleCatalog:memberPlans.filter(p=>!p.available)).find(p=>p.id===plan)||(kind==='bundle'?launchBundles[0]:memberPlans[1]);
  const n=Number(quantity);return {plan:selected,quantity:Number.isInteger(n)&&n>=1&&n<=365?n:1,kind:kind==='bundle'?'bundle':'member',price:null,referencePrice:selected.price,paymentEnabled:false};
@@ -32,7 +36,7 @@ export function purchaseSelection(plan,quantity=1,kind='member'){
 const commerceOptions=[
  {id:'plans',title:'会员订阅',icon:'diamond',scene:'为持续写作与研究而准备',caption:'共用 AI 次数，独立页数与云空间',label:'持续研究',art:'member'},
  {id:'recharge',title:'积分购买',icon:'plus',scene:'按需补充，你的科研积分',caption:'三个面额，清晰计价',label:'灵活补充',art:'credits'},
- {id:'bundles',title:'专项套餐',icon:'grid',scene:'围绕论文阶段，组合服务',caption:'论文写作与查降服务组合',label:'阶段任务',art:'bundles'}
+ {id:'bundles',title:'专项套餐',icon:'grid',scene:'围绕论文阶段，组合服务',caption:'论文查降、写作与文献研读',label:'阶段任务',art:'bundles'}
 ];
 function navigation(tab){return `<div class="commerce-center-navigation"><nav class="commerce-tabs commerce-center-tabs" aria-label="购买方式">${commerceOptions.map(o=>`<a class="commerce-center-tab commerce-center-tab-${o.id}" href="#membership/${o.id}" data-commerce-tab="${o.id}" ${tab===o.id?'aria-current="page"':''}><span class="commerce-center-tab-art" aria-hidden="true"><img src="/workspace/assets/commerce-${o.art}-v2.webp" alt="" width="480" height="360"></span><span class="commerce-center-tab-copy"><span class="commerce-center-tab-label">${icon(o.icon,15)} ${o.label}</span><strong>${o.title}</strong><span>${o.scene}</span><small>${o.caption}</small></span><span class="commerce-center-tab-state">${tab===o.id?`${icon('check',13)} 已选择`:`查看 ${icon('arrow',14)}`}</span></a>`).join('')}</nav><div class="commerce-center-subnav"><span>账户权益、科研积分与购买记录，在这里统一管理。</span><div><a class="commerce-redeem-entry" href="#membership/redeem" ${tab==='redeem'?'aria-current="page"':''}>积分兑换 ${icon('arrow',14)}</a><a href="#orders">查看购买记录 ${icon('arrow',14)}</a></div></div>`;}
 function heading(tab){const credits=tab==='recharge',redeem=tab==='redeem';return `${toolBanner('membership',{title:'会员与购买中心',description:'持续研究选会员，按需使用选积分，阶段任务选套餐。',actions:`<a class="btn secondary" href="#membership/pricing">服务价目表</a><a class="btn secondary" href="#membership">我的权益 ${icon('arrow',16)}</a><a class="btn secondary" href="#orders">订单记录</a>`})}${navigation(tab)}<div class="commerce-center-availability ${credits?'commerce-center-availability-credits':''}" role="note"><span>${icon(credits?'shield':'clock',16)}${redeem?'兑换说明':credits?'充值前请确认':'购买须知'}</span><p>${redeem?'每个兑换码仅可成功兑换一次，积分到账后可用于已开放的计费任务。':credits?'积分用于后台已开放的计费任务。提交前确认用量，成功扣减；失败或取消释放预占。未开放消费服务时暂停充值。':'确认商品后进入收银台，再选择可用的支付方式。付款前请核对金额、有效期及交付说明。'}</p></div>`;}
@@ -62,13 +66,54 @@ function watchOfferCatalogue(section,onOptions,onUnavailable,{ignoreQuantity=fal
 function publishedBundleCard(product,plan){return renderPublishedBundleCard(product,plan);}
 function loadPublishedBundles(dashboard,plans){const section=dashboard.querySelector('[data-bundle-offers]'),status=section.querySelector('[data-bundle-status]');return watchOfferCatalogue(section,options=>{
  const products=options.products.map(product=>validOffer(product,'bundle',options.products)).filter(Boolean);
- const additional=plans===launchBundles?products.filter(product=>!bundleCatalog.some(plan=>product.id==='bundle-'+plan.id)):[];
+ const additional=plans===researchBundlePlans?products.filter(product=>!bundleCatalog.some(plan=>product.id==='bundle-'+plan.id)):[];
  const offers=[...plans.map(plan=>({plan,product:products.find(p=>p.id==='bundle-'+plan.id)})).filter(offer=>offer.product||!options.commercialVersion&&plans!==serviceBundles),...additional.map(product=>({product,plan:{id:'custom',featured:false}}))];
  const available=offers.filter(offer=>offer.product).length;section.querySelector('[data-bundle-plan-grid]').innerHTML=offersByPrice(offers,offer=>offer.product?.priceCents??offer.plan.priceCents).map(({product,plan})=>product?publishedBundleCard(product,plan):card(plan,'bundle')).join('');
  status.textContent=available?'已核对已上架套餐 · 确认商品后进入收银台':plans===serviceBundles?'此历史检测套餐尚未开放，不提供付款入口':'套餐尚未上架 · 请等待正式发布';
  if(plans===serviceBundles&&!available)section.querySelector('[data-bundle-plan-grid]').innerHTML='<div class="account-empty"><h3>历史检测套餐尚未开放</h3><p>PaperKnow 论文重复率检测与本地材料比对可从论文检测进入，检测范围以页面说明为准，无需购买此套餐。</p><a class="btn primary" href="#category/detection">前往 PaperKnow 查重</a></div>';
  section.querySelector('[data-bundle-fineprint]').textContent=available?'已上架套餐的价格、服务项与有效期以后台发布及付款确认页为准；未上架方案仅供比较。':plans===serviceBundles?'此入口只为兼容历史链接保留；已有订单及权益仍可在账户记录中核对。':'未上架套餐仅供比较，需在后台确认有效期及可交付服务后上架。';
  },()=>{status.textContent=plans===serviceBundles?'暂未取得历史套餐商品信息，当前不展示售价或付款入口':'套餐商品信息暂未取得 · 当前仅展示参考方案';});}
+function mountReadingBundle(dashboard){
+ dashboard.innerHTML=heading('bundles')+`<section class="commerce-bundle-family" aria-labelledby="reading-pack-title">
+  ${bundleKinds('reading')}
+  <article class="commerce-reading-pack" data-reading-pack>
+   <h2 id="reading-pack-title">文献研读包</h2>
+   <p data-reading-pack-status role="status">正在获取研读包权益…</p>
+   <div data-reading-pack-offer></div>
+  </article>
+ </section>`+purchaseFAQ();
+ const section=dashboard.querySelector('[data-reading-pack]');
+ const status=section.querySelector('[data-reading-pack-status]');
+ return watchOfferCatalogue(section,options=>{
+  const raw=options.products.find(item=>item?.id==='reading-v1');
+  const product=validOffer(raw,'membership',options.products);
+  if(!product||(raw.entitlementType!=null&&raw.entitlementType!=='membership')||
+     (raw.durationDays!=null&&raw.durationDays!==product.durationDays)){
+   status.textContent='文献研读包暂不可购买。';return;
+  }
+  const canPay=options.enabled===true&&options.channels.some(channel=>channel?.ready===true&&['wechat','alipay'].includes(channel.provider));
+  status.textContent=canPay?'':'支付暂不可用，请稍后再试。';
+  status.hidden=canPay;
+  const items=product.membershipItems.map(item=>{
+   let value=item.quantity.toLocaleString('zh-CN'),unit=entitlementUnit(item.key);
+   if(item.key==='cloud-mb'&&item.quantity%1024===0){value=String(item.quantity/1024);unit='GB';}
+   return `<div><dt>${escapeHTML(item.title)}</dt><dd>${value} <small>${unit}</small></dd></div>`;
+  }).join('');
+  const uses=[];
+  if(product.membershipItems.some(item=>item.key==='light-ai'))uses.push('文献问答、总结和片段翻译共用轻量 AI 次数。');
+  if(product.membershipItems.some(item=>item.key==='translation-pages'))uses.push('整篇翻译按原文页数计。');
+  section.querySelector('[data-reading-pack-offer]').innerHTML=`
+   <div class="commerce-reading-purchase"><p class="commerce-reading-price"><strong>¥${(product.priceCents/100).toFixed(2)}</strong><span>/ ${product.durationDays} 天 · 不自动续费</span></p>
+    ${canPay?`<a class="btn primary" href="#membership/pay?product=reading-v1" data-commerce-offer="member:reading-v1">确认购买 ${icon('arrow',16)}</a>`:''}
+   </div>
+   <dl class="commerce-reading-benefits">${items}</dl>
+   ${uses.length?`<p class="commerce-reading-usage">${uses.join('')}</p>`:''}
+   <details class="commerce-reading-details"><summary>权益与续购说明</summary>
+    <p>本包与会员中心的「${escapeHTML(product.title)}」共用同一份权益。续购的次数从下一周期开始使用。</p>
+    <p>${escapeHTML(product.description)}</p>
+   </details>`;
+ },()=>{status.textContent='研读包信息暂时无法加载，请稍后再试。';});
+}
 function purchaseWays(){return `<section class="commerce-center-methods" aria-labelledby="commerce-ways-heading"><div class="commerce-center-section-title"><h2 id="commerce-ways-heading">三种方式，按你的研究节奏选择</h2><p>会员、积分与套餐分别满足持续、零散和集中使用的需要。</p></div><div class="commerce-center-method-grid">${commerceOptions.map(o=>`<article><span>${icon(o.icon,20)}</span><div><h3>${o.title}</h3><p>${o.caption}</p><small>${o.scene}</small></div></article>`).join('')}</div></section>`;}
 function purchaseFAQ(){return `<section class="card purchase-faq commerce-center-faq"><h2>购买前，了解这些就够了</h2><details><summary>会员、科研积分和套餐有什么区别？</summary><p>会员面向持续使用，按周期提供组合权益；科研积分按档位购买，具体价格、到账数量以服务器当前发布的商品及付款确认页为准；套餐把特定阶段的服务按次数组合。标注“方案预览”的内容尚未上架；正式商品的周期和服务范围以当前商品说明为准。</p></details><details><summary>确认购买后如何付款？</summary><p>确认购买后，在收银台选择当前可用的支付方式。暂未开放收款时不会创建付款订单。积分仅用于已开放的计费任务；收费服务优先使用适用会员权益，其次使用专项套餐，最后使用积分；具体以提交前显示的费用为准。失败或取消会释放预占。</p></details><details><summary>会员会自动续费吗？购买能保证检测结果吗？</summary><p>当前不启用会员自动续费。工具用于辅助研究与内容整理，不承诺检测分数或论文通过。实际服务范围、有效期、退款与开票规则以购买时公布的内容为准。</p></details><details><summary>买会员会送充值积分吗？续购后立即增加次数吗？</summary><p>会员与套餐发放所列权益，不增加充值积分；轻量 AI 共用次数，整篇翻译使用独立页数额度。同一会员方案续购会顺延有效期，新一份次数从新周期开始使用；不同方案独立记录，当前不提供自动升级折算。</p></details><details><summary>遇到交付问题，如何查询与联系支持？</summary><p>请在任务中心查看执行结果，在会员与用量核对实际扣减。退款、对账和开票请在帮助与反馈中提交订单号，或联系 contact@oneshowailab.com，由人工核对处理；当前未提供自助退款和开票入口。</p></details></section>`;}
 export function mountMemberPlans(){
@@ -85,11 +130,13 @@ export function mountMemberPlans(){
 export function mountCommerce(tab,{modal}={}){
  clearCreditPage();
  if(tab==='bundles'){
-  const requestedMode=new URLSearchParams(location.hash.split('?')[1]||'').get('mode'),family=requestedMode==='writing'?'writing':'detect',plans=family==='writing'?writingBundles:revisionBundlePlans;
+  const requestedMode=new URLSearchParams(location.hash.split('?')[1]||'').get('mode');
   const dashboard=$('.dashboard');
-  dashboard.innerHTML=heading(tab)+`<div class="commerce-bundle-family">${bundleKinds(family)}${revisionBundleOffersMarkup('membership',{plans,family})}</div><section class="commerce-center-section" data-bundle-offers><div class="purchase-section-head commerce-center-section-title"><div><span class="commerce-center-eyebrow">RESEARCH BUNDLES</span><h2>科研辅助套餐</h2><p>文献研读、论文润色与科研演示，按场景组合。</p></div><span class="commerce-center-unit-note" data-bundle-status role="status">正在核对套餐商品与支付状态</span></div><div class="purchase-plans commerce-center-plan-grid" data-bundle-plan-grid>${launchBundles.map(plan=>card(plan,'bundle')).join('')}</div><p class="commerce-center-fineprint" data-bundle-fineprint>付款前确认有效期与各项服务次数。</p></section>`+purchaseFAQ();
+  if(requestedMode==='reading')return mountReadingBundle(dashboard);
+  const family=requestedMode==='writing'?'writing':'detect',plans=family==='writing'?writingBundles:revisionBundlePlans;
+  dashboard.innerHTML=heading(tab)+`<div class="commerce-bundle-family">${bundleKinds(family)}${revisionBundleOffersMarkup('membership',{plans,family})}</div><section class="commerce-center-section" data-bundle-offers><div class="purchase-section-head commerce-center-section-title"><div><span class="commerce-center-eyebrow">RESEARCH BUNDLES</span><h2>科研辅助套餐</h2><p>论文润色与科研演示，按场景组合。</p></div><span class="commerce-center-unit-note" data-bundle-status role="status">正在核对套餐商品与支付状态</span></div><div class="purchase-plans commerce-center-plan-grid" data-bundle-plan-grid>${researchBundlePlans.map(plan=>card(plan,'bundle')).join('')}</div><p class="commerce-center-fineprint" data-bundle-fineprint>付款前确认有效期与各项服务次数。</p></section>`+purchaseFAQ();
   const special=mountRevisionBundleOffers({container:dashboard.querySelector('[data-revision-bundle-offers]'),plans});
-  const research=loadPublishedBundles(dashboard,launchBundles);
+  const research=loadPublishedBundles(dashboard,researchBundlePlans);
   return ownCommercePages(special,research);
  }
  if(tab==='recharge'){

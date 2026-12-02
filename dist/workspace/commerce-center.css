@@ -268,3 +268,21 @@
 #app .dashboard [data-specialist-panel] .commerce-member-description{flex:0;min-height:62px;max-height:62px;margin:10px 0 18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 
 #app .dashboard .commerce-center-subnav>div{display:flex;flex-wrap:wrap;gap:18px;align-items:center}#app .dashboard .commerce-center-subnav .commerce-redeem-entry{font-weight:650}
+
+#app .dashboard .commerce-center-kind-tabs{max-width:100%;flex-wrap:wrap}
+#app .dashboard .commerce-reading-pack{background:var(--commerce-surface);border:1px solid var(--commerce-border);border-radius:16px;padding:clamp(20px,3vw,36px);color:var(--commerce-text)}
+#app .dashboard .commerce-reading-pack h2{margin:0;font-size:22px;line-height:1.4}
+#app .dashboard .commerce-reading-pack [role=status]{margin:12px 0 0;color:var(--commerce-muted)}
+#app .dashboard .commerce-reading-purchase{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;margin:14px 0 20px}
+#app .dashboard .commerce-reading-price{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;margin:0;color:var(--commerce-muted)}
+#app .dashboard .commerce-reading-price strong{font-size:28px;line-height:1.2;color:var(--commerce-text);font-variant-numeric:tabular-nums}
+#app .dashboard .commerce-reading-benefits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:1px;overflow:hidden;margin:0;background:var(--commerce-border);border:1px solid var(--commerce-border);border-radius:10px}
+#app .dashboard .commerce-reading-benefits>div{min-width:0;background:var(--commerce-soft);padding:14px 16px}
+#app .dashboard .commerce-reading-benefits dt{font-size:13px;color:var(--commerce-muted);overflow-wrap:anywhere}
+#app .dashboard .commerce-reading-benefits dd{margin:3px 0 0;font-weight:650;font-size:19px}
+#app .dashboard .commerce-reading-benefits small{font-size:13px;font-weight:500}
+#app .dashboard .commerce-reading-usage{margin:12px 0 0;font-size:13px;color:var(--commerce-muted);line-height:1.7}
+#app .dashboard .commerce-reading-details{margin-top:16px;line-height:1.7;font-size:13px}
+#app .dashboard .commerce-reading-details summary{cursor:pointer;font-weight:600}
+#app .dashboard .commerce-reading-details p{margin:8px 0 0;color:var(--commerce-muted)}
+@media(max-width:576px){#app .dashboard .commerce-center-kind-tabs a{padding:10px 12px}}

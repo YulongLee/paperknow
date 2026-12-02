@@ -10,6 +10,9 @@
 #app .dashboard .lit-reader-studio [data-compact-assistant=true] .lit-ai-results{min-height:0;padding:20px;flex:1 1 0;background:var(--pk-surface,#fff);scroll-padding:20px;scrollbar-gutter:stable}
 #app .dashboard .lit-reader-studio [data-compact-assistant=true] .lit-ai-results>header{display:none}
 #app .dashboard .lit-reader-studio [data-compact-assistant=true] .lit-ai-result-scope{display:none}
+.lit-assistant-price-row{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;margin:4px 0 6px}
+.lit-assistant-price-row .lit-ai-price{margin:0;flex:1 1 11em}
+.lit-assistant-price-row>a{flex:none;display:inline-flex;align-items:center;min-height:24px;color:var(--lit-accent,#315cdd);font-size:12px;text-decoration:underline;text-underline-offset:3px}
 .lit-assistant-composer{order:4;flex:0 0 auto;position:relative;padding:12px 14px 10px;border-top:1px solid var(--pk-border,#e4eaf3);background:var(--pk-surface,#fff)}
 #app .dashboard .lit-reader-studio .lit-assistant-composer>.lit-ai-inputs{padding:0;margin:0;border:0;background:transparent}
 #app .dashboard .lit-reader-studio .lit-assistant-composer .lit-ai-question{display:block;margin:0}
