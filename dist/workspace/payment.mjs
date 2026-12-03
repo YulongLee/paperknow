@@ -1,4 +1,5 @@
-import {entitlementUnit} from './v1-pricing.mjs';
+import {readingPeriodSummary,readingSnapshotPeriods,validReadingOffer} from './reading-membership-display.mjs';
+import {entitlementUnit,readingMembershipPeriods} from './v1-pricing.mjs';
 import {toolBanner} from './tool-banner.mjs';
 import {esc,icon} from './ui.mjs';
 import {withStableView} from './view-stability.mjs';
@@ -54,10 +55,18 @@ function entitlementText(value){if(!value||typeof value!=='object')return '';con
 function entitlementSnapshot(item){const nested=item?.entitlement&&typeof item.entitlement==='object'?item.entitlement:{};return {...nested,type:item?.entitlementType||nested.type,creditAmount:item?.creditAmount??nested.creditAmount,durationDays:item?.durationDays??nested.durationDays,bundleItems:item?.bundleItems??nested.bundleItems,membershipItems:item?.membershipItems??nested.membershipItems};}
 function purchaseType(item){return {membership:'会员订阅',credits:'科研积分',bundle:'服务套餐'}[entitlementSnapshot(item).type]||'服务订单';}
 function bundleItems(item){const snapshot=entitlementSnapshot(item);const items=snapshot.type==='membership'?snapshot.membershipItems:snapshot.type==='bundle'?snapshot.bundleItems:null;return Array.isArray(items)?items.filter(part=>part&&typeof part.title==='string'&&Number.isSafeInteger(part.quantity)&&part.quantity>0):[];}
-function bundleMarkup(item){const parts=bundleItems(item);return parts.length?`<span class="payment-bundle-items">${parts.map(part=>`<span><span>${esc(part.title)}</span><b>× ${part.quantity} ${entitlementUnit(part.key)}</b></span>`).join('')}</span>`:'';}
-function entitlementRows(item){const value=entitlementSnapshot(item),days=Number.isSafeInteger(value.durationDays)&&value.durationDays>0?value.durationDays:null,credits=Number.isSafeInteger(value.creditAmount)&&value.creditAmount>0?value.creditAmount:Number.isSafeInteger(value.quantity)&&value.quantity>0?value.quantity:null;return `<div><dt>商品类型</dt><dd>${purchaseType(item)}</dd></div>${value.type==='credits'?`<div><dt>到账积分</dt><dd>${credits===null?'以商品说明为准':credits+' 科研积分'}</dd></div>`:`<div><dt>购买数量</dt><dd>${value.type==='bundle'?'1 套':'1 份'}</dd></div>`}${days?`<div><dt>${value.type==='membership'?'会员有效期':value.type==='bundle'?'套餐有效期':'权益有效期'}</dt><dd>${days} 天</dd></div>`:''}`;}
+function bundleMarkup(item){
+ const parts=bundleItems(item),periods=readingSnapshotPeriods(item);
+ return parts.length?`<span class="payment-bundle-items">${parts.map(part=>{
+  const gb=part.key==='cloud-mb'&&part.quantity%1024===0;
+  const amount=(gb?part.quantity/1024:part.quantity)+' '+(gb?'GB':entitlementUnit(part.key));
+  const suffix=periods>1?(part.key==='cloud-mb'?'（全期）':' / 期'):'';
+  return `<span><span>${esc(part.title)}</span><b>× ${amount}${suffix}</b></span>`;
+ }).join('')}</span>`:'';
+}
+function entitlementRows(item){const value=entitlementSnapshot(item),days=Number.isSafeInteger(value.durationDays)&&value.durationDays>0?value.durationDays:null,credits=Number.isSafeInteger(value.creditAmount)&&value.creditAmount>0?value.creditAmount:Number.isSafeInteger(value.quantity)&&value.quantity>0?value.quantity:null;return `<div><dt>商品类型</dt><dd>${purchaseType(item)}</dd></div>${value.type==='credits'?`<div><dt>到账积分</dt><dd>${credits===null?'以商品说明为准':credits+' 科研积分'}</dd></div>`:`<div><dt>购买数量</dt><dd>${value.type==='bundle'?'1 套':'1 份'}</dd></div>`}${days?`<div><dt>${value.type==='membership'?'会员有效期':value.type==='bundle'?'套餐有效期':'权益有效期'}</dt><dd>${days} 天</dd></div>`:''}${readingSnapshotPeriods(item)>1?`<div><dt>权益发放</dt><dd>${readingPeriodSummary(readingSnapshotPeriods(item))}</dd></div>`:''}`;}
 function paidAccountLabel(item){return {membership:'查看会员权益',credits:'查看账户科研积分',bundle:'查看账户已购套餐'}[entitlementSnapshot(item).type]||'查看账户权益与积分';}
-function selectionHref(item){return {membership:'#membership/plans',credits:'#membership/recharge',bundle:'#membership/bundles'}[entitlementSnapshot(item).type]||'#membership/plans';}
+function selectionHref(item){if(readingMembershipPeriods(item?.id))return '#membership/bundles?mode=reading';return {membership:'#membership/plans',credits:'#membership/recharge',bundle:'#membership/bundles'}[entitlementSnapshot(item).type]||'#membership/plans';}
 
 function lifecycle(container){
  if(!container)throw new Error('未找到支付页面容器');
@@ -152,7 +161,7 @@ export async function renderPaymentCheckout({productId,orderId,provider:preferre
  }
  async function load(){
   shell();paintContent('<section class="payment-card payment-empty" role="status">正在读取账户与支付信息…</section>');
-  try{const account=await state.api('/auth/me');if(!account.user){paintContent(login());return;}state.bindOwner(account.user.id);const response=await state.api('/payments/options');options={enabled:response.enabled===true,channels:Array.isArray(response.channels)?response.channels:[],products:Array.isArray(response.products)?response.products.filter(item=>item&&typeof item.id==='string'&&Number.isSafeInteger(item.priceCents)&&item.priceCents>0&&item.currency==='CNY'):[]};if(!state.alive)return;selectedProduct=productId?(options.products.some(item=>item.id===productId)?productId:''):options.products[0]?.id||'';const hasPreference=typeof preferredProvider==='string'&&preferredProvider.length>0;provider=hasPreference?(['wechat','alipay'].includes(preferredProvider)?preferredProvider:''):availableChannels()[0]||'';if(orderId){const data=await state.api('/orders/'+encodeURIComponent(orderId));if(!data.item?.id)throw new Error('没有找到这笔订单。');order=data.item;await showOrder();}else selection([productId&&!selectedProduct?'所选商品暂不可购买，请重新选择已开放的服务。':'',hasPreference&&!channelReady()?'原付款方式当前不可用，请选择页面中可用的付款方式。':''].filter(Boolean).join(' '));}catch(error){if(!state.alive||error.name==='AbortError')return;if(error.status===401){paintContent(login());return;}paintContent(retry(error.message));q('[data-payment-retry]').onclick=load;}
+  try{const account=await state.api('/auth/me');if(!account.user){paintContent(login());return;}state.bindOwner(account.user.id);const response=await state.api('/payments/options');options={enabled:response.enabled===true,channels:Array.isArray(response.channels)?response.channels:[],products:Array.isArray(response.products)?response.products.filter(item=>item&&typeof item.id==='string'&&validReadingOffer(item)&&Number.isSafeInteger(item.priceCents)&&item.priceCents>0&&item.currency==='CNY'):[]};if(!state.alive)return;selectedProduct=productId?(options.products.some(item=>item.id===productId)?productId:''):options.products[0]?.id||'';const hasPreference=typeof preferredProvider==='string'&&preferredProvider.length>0;provider=hasPreference?(['wechat','alipay'].includes(preferredProvider)?preferredProvider:''):availableChannels()[0]||'';if(orderId){const data=await state.api('/orders/'+encodeURIComponent(orderId));if(!data.item?.id)throw new Error('没有找到这笔订单。');order=data.item;await showOrder();}else selection([productId&&!selectedProduct?'所选商品暂不可购买，请重新选择已开放的服务。':'',hasPreference&&!channelReady()?'原付款方式当前不可用，请选择页面中可用的付款方式。':''].filter(Boolean).join(' '));}catch(error){if(!state.alive||error.name==='AbortError')return;if(error.status===401){paintContent(login());return;}paintContent(retry(error.message));q('[data-payment-retry]').onclick=load;}
  }
  state.listen(document,'visibilitychange',()=>{state.clear(pollTimer);if(!document.hidden&&pending(order)){if(expired())void showOrder();else schedulePoll();}});
  await load();return state.cleanup;

@@ -20,9 +20,23 @@ export const v1PriceFor=key=>v1ExtraServices.find(s=>s.key===key)?.creditCost??(
  'presentation-ai':199,'presentation-proposal':199,'presentation-thesis':199,'research-image':49,'research-chart':29,'research-diagram':59,'research-formula':10,'format-advice':199,'detection-similarity':99,'detection-aigc':99})[key]);
 export const entitlementUnit=key=>['translation-pages','parse-pages'].includes(key)?'页':key==='cloud-mb'?'MB':'次';
 export const entitlementLabel=item=>`${item.title} × ${item.quantity.toLocaleString('zh-CN')} ${entitlementUnit(item.key)}`;
+const readingTerms=new Map([
+ ['reading-v1',{periods:1,days:30}],
+ ['reading-quarter-v1',{periods:3,days:90}],
+ ['reading-year-v1',{periods:12,days:365}]
+]);
+export const readingMembershipPeriods=productId=>readingTerms.get(productId)?.periods??0;
+export const readingMembershipDays=productId=>readingTerms.get(productId)?.days??0;
+const readingAllowance={light:60,pages:20,parse:100,storage:2048};
 export const v1MemberOffers=Object.freeze([
- {id:'reading-v1',title:'研读会员',priceCents:2990,light:60,pages:20,parse:100,storage:2048},
- {id:'professional-v1',title:'专业会员',priceCents:6990,light:180,pages:50,parse:300,storage:10240}
-].map(p=>({...p,currency:'CNY',durationDays:30,entitlementType:'membership',status:'preview',audience:'文献研读与轻量表达修改',
- description:'单次购买，有效期 30 天，不自动续费。轻量 AI 次数由文献问答、总结、片段翻译及局部润色共用；每次选取正文最多 3,000 字符。整篇翻译按实际原文页数扣独立页数额度，不再扣轻量次数；额度不足时按本次积分报价执行。论文、检测、整篇修改、PPT 和排版单独计费。到期后保留文件，可继续下载。',
- membershipItems:[{key:'light-ai',title:'轻量 AI 共用次数',quantity:p.light},{key:'translation-pages',title:'整篇翻译',quantity:p.pages},{key:'parse-pages',title:'PDF 解析',quantity:p.parse},{key:'cloud-mb',title:'云文件容量',quantity:p.storage}]})));
+ {id:'reading-v1',title:'研读会员',priceCents:2990,...readingAllowance},
+ {id:'professional-v1',title:'专业会员',priceCents:6990,light:180,pages:50,parse:300,storage:10240},
+ {id:'reading-quarter-v1',title:'研读季卡',priceCents:7900,...readingAllowance},
+ {id:'reading-year-v1',title:'研读年卡',priceCents:23900,...readingAllowance}
+].map(p=>{
+ const periods=readingMembershipPeriods(p.id),durationDays=readingMembershipDays(p.id)||30;
+ const cycle=periods>1?`共 ${periods} 期，每 30 天开始下一期，剩余额度随当期结束失效。${periods===12?'最后一期 35 天。':''}云空间为有效期内的容量上限。研读月卡、季卡和年卡续购顺延。`:'';
+ return {...p,currency:'CNY',durationDays,entitlementType:'membership',status:'preview',audience:'文献研读与轻量表达修改',
+  description:`单次购买，有效期 ${durationDays} 天，不自动续费。${cycle}轻量 AI 次数由文献问答、总结、片段翻译及局部润色共用；每次选取正文最多 3,000 字符。整篇翻译按实际原文页数扣独立页数额度，不再扣轻量次数；额度不足时按本次积分报价执行。论文、检测、整篇修改、PPT 和排版单独计费。到期后保留文件，可继续下载。`,
+  membershipItems:[{key:'light-ai',title:'轻量 AI 共用次数',quantity:p.light},{key:'translation-pages',title:'整篇翻译',quantity:p.pages},{key:'parse-pages',title:'PDF 解析',quantity:p.parse},{key:'cloud-mb',title:'云文件容量',quantity:p.storage}]};
+}));

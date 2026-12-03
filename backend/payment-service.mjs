@@ -1,3 +1,5 @@
+import {readingAllowancePeriod} from './reading-period.mjs';
+import {readingMembershipPeriods} from '../dist/workspace/v1-pricing.mjs';
 import {v1CommercialEnabled} from './v1-commercial-policy.mjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {createPaymentSettings,paymentBundleItems,paymentCatalog,paymentNotifyURL} from './payment-settings.mjs';
@@ -26,7 +28,7 @@ export function createPaymentService(db,config={}){
   if(!url)return null;
   try{const channel=settings.version(order.config_id);return deriveAlipayQRPaymentURL(url,channel.settings,providerOrder(order,channel.settings));}catch{return null;}
  }
- function publicOrder(order){const url=paymentURL(order);let snapshot;try{snapshot=JSON.parse(order.entitlement);}catch{}return {id:order.id,productId:order.product_id,outTradeNo:order.out_trade_no||order.id,status:order.status,amountCents:order.amount_cents??null,currency:order.currency||'CNY',title:order.title,provider:order.provider||null,entitlementType:snapshot?.type||null,creditAmount:snapshot?.type==='credits'?snapshot.creditAmount:null,durationDays:['membership','bundle'].includes(snapshot?.type)?snapshot.durationDays:null,bundleItems:snapshot?.type==='bundle'?paymentBundleItems(snapshot.bundleItems)||[]:[],...(snapshot?.type==='membership'?{membershipItems:paymentBundleItems(snapshot.membershipItems||[],{allowEmpty:true})||[]}:{}),qrContent:order.status==='pending'?order.qr_content||null:null,paymentUrl:url,paymentQrUrl:paymentQRURL(order,url),expiresAt:order.expires_at||null,createdAt:order.created_at,paidAt:order.paid_at||null};}
+ function publicOrder(order){const url=paymentURL(order);let snapshot;try{snapshot=JSON.parse(order.entitlement);}catch{}return {id:order.id,productId:order.product_id,outTradeNo:order.out_trade_no||order.id,status:order.status,amountCents:order.amount_cents??null,currency:order.currency||'CNY',title:order.title,provider:order.provider||null,entitlementType:snapshot?.type||null,creditAmount:snapshot?.type==='credits'?snapshot.creditAmount:null,durationDays:['membership','bundle'].includes(snapshot?.type)?snapshot.durationDays:null,bundleItems:snapshot?.type==='bundle'?paymentBundleItems(snapshot.bundleItems)||[]:[],...(snapshot?.type==='membership'?{...(snapshot.scope?{scope:snapshot.scope}:{}),membershipItems:paymentBundleItems(snapshot.membershipItems||[],{allowEmpty:true})||[]}:{}),qrContent:order.status==='pending'?order.qr_content||null:null,paymentUrl:url,paymentQrUrl:paymentQRURL(order,url),expiresAt:order.expires_at||null,createdAt:order.created_at,paidAt:order.paid_at||null};}
  function options(){const channels=['wechat','alipay'].map(provider=>({provider,label:provider==='wechat'?'微信支付':'支付宝',ready:settings.summary(provider).ready})),products=paymentCatalog(db).map(product=>({...product,...productDelivery(product,config.billing,config)}));return {...(v1CommercialEnabled(db)?{commercialVersion:'2026-10-31-v1'}:{}),enabled:channels.some(c=>c.ready)&&products.some(product=>product.purchasable!==false),channels,products,...(config.billing?{billing:config.billing.rules(),...(config.billing.toolRules?{toolBilling:config.billing.toolRules()}: {})}:{} )};}
  function identity(order,result,channel){
  const merchant=order.provider==='wechat'?channel.merchantId:channel.sellerId;
@@ -63,7 +65,11 @@ export function createPaymentService(db,config={}){
    // Renew after the effective paid term, including scheduled renewals. Account
    // overrides never rewrite issued grants, so their original dates cannot be
    // used here after a paid membership is shortened, extended or revoked.
-   const previous=managedMemberships(db,fresh.user_id,now).filter(row=>row.origin==='payment'&&row.productId===fresh.product_id&&['active','scheduled'].includes(row.status)).reduce((until,row)=>row.expiresAt>until?row.expiresAt:until,now);
+   const isReading=readingMembershipPeriods(fresh.product_id)>0;
+   const previous=managedMemberships(db,fresh.user_id,now).filter(row=>
+    row.origin==='payment'&&['active','scheduled'].includes(row.status)&&
+    (row.productId===fresh.product_id||isReading&&readingMembershipPeriods(row.productId)>0)
+   ).reduce((until,row)=>row.expiresAt>until?row.expiresAt:until,now);
    const startsAt=previous&&previous>now?previous:now,expiresAt=new Date(Date.parse(startsAt)+entitlement.durationDays*86400000).toISOString();
    db.prepare('INSERT INTO payment_entitlements(order_id,user_id,product_id,type,starts_at,expires_at,granted_at) VALUES(?,?,?,?,?,?,?)').run(fresh.id,fresh.user_id,fresh.product_id,'membership',startsAt,expiresAt,now);
   }
@@ -151,19 +157,25 @@ export function createPaymentService(db,config={}){
  function getOrder(user,id){expire(user.id);return {item:publicOrder(own(id,user))};}
  function list(user){expire(user.id);return {items:db.prepare(orderSelect+' WHERE o.user_id=? ORDER BY o.created_at DESC,o.id DESC LIMIT 100').all(user.id).map(publicOrder)};}
  function entitlements(user){
- const managed=managedMemberships(db,user.id),byOrder=new Map(managed.filter(row=>row.origin==='payment').map(row=>[row.orderId,row]));
+ const now=at();
+ const managed=managedMemberships(db,user.id,now),byOrder=new Map(managed.filter(row=>row.origin==='payment').map(row=>[row.orderId,row]));
  const items=db.prepare('SELECT e.order_id,e.product_id,e.type,e.starts_at,e.expires_at,d.title,d.entitlement FROM payment_entitlements e JOIN payment_orders d ON d.order_id=e.order_id WHERE e.user_id=? ORDER BY e.expires_at DESC LIMIT 100').all(user.id).flatMap(({entitlement,...item})=>{
   const effective=byOrder.get(item.order_id);if(!effective||effective.status==='revoked')return [];item.expires_at=effective.expiresAt;
   let snapshot;try{snapshot=JSON.parse(entitlement);}catch{snapshot=null;}
-  return {...item,description:typeof snapshot?.description==='string'?snapshot.description:'',...(config.billing?{membershipItems:paymentBundleItems(snapshot?.membershipItems||[],{allowEmpty:true})||[]}:{} )};
+  return {...item,...(effective.scope?{scope:effective.scope}:{}),description:typeof snapshot?.description==='string'?snapshot.description:'',...(config.billing?{membershipItems:paymentBundleItems(snapshot?.membershipItems||[],{allowEmpty:true})||[]}:{} )};
  });
- items.push(...managed.filter(row=>row.origin==='admin'&&row.status!=='revoked').map(row=>({order_id:row.id,product_id:row.productId,type:'membership',starts_at:row.startsAt,expires_at:row.expiresAt,title:row.title,description:row.description,membershipItems:row.items,origin:'admin'})));
+ items.push(...managed.filter(row=>row.origin==='admin'&&row.status!=='revoked').map(row=>({order_id:row.id,product_id:row.productId,type:'membership',starts_at:row.startsAt,expires_at:row.expiresAt,title:row.title,description:row.description,membershipItems:row.items,...(row.scope?{scope:row.scope}:{}),origin:'admin'})));
  const balance=db.prepare('SELECT COALESCE(sum(amount),0) AS balance FROM payment_credit_ledger WHERE user_id=?').get(user.id).balance+adminCreditTotal(db,user.id);
  const ledger=db.prepare('SELECT e.order_id AS orderId,e.product_id AS productId,d.title,e.amount,e.kind,e.created_at AS createdAt FROM payment_credit_ledger e JOIN payment_orders d ON d.order_id=e.order_id WHERE e.user_id=? ORDER BY e.created_at DESC,e.order_id DESC LIMIT 100').all(user.id);
  const bundles=db.prepare('SELECT e.order_id AS orderId,e.product_id AS productId,d.title,d.entitlement,e.starts_at AS startsAt,e.expires_at AS expiresAt,e.items FROM payment_bundle_entitlements e JOIN payment_orders d ON d.order_id=e.order_id WHERE e.user_id=? ORDER BY e.granted_at DESC,e.order_id DESC LIMIT 100').all(user.id).map(({entitlement,items,...item})=>{
   let snapshot,parsed;try{snapshot=JSON.parse(entitlement);}catch{}try{parsed=paymentBundleItems(JSON.parse(items));}catch{}
   return {...item,description:typeof snapshot?.description==='string'?snapshot.description:'',items:parsed||[]};
  });
+ for(const item of items){
+  if(!item.scope?.readingTerm||item.starts_at>now||item.expires_at<=now)continue;
+  const currentPeriod=readingAllowancePeriod({scope:item.scope,startsAt:item.starts_at,expiresAt:item.expires_at},now);
+  if(currentPeriod)item.currentPeriod=currentPeriod;
+ }
  if(config.billing){const billing=config.billing.entitlements(user.id);return {items:items.map(item=>({...item,usage:billing.membershipUsage[item.order_id]||[]})),credits:config.billing.balance(user.id),bundles:bundles.map(item=>({...item,items:billing.bundleUsage[item.orderId]||item.items})),billing};}
  return {items,credits:{balance,ledger:[...ledger,...adminCreditLedger(db,user.id)].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100)},bundles};
  }

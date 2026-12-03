@@ -1,3 +1,4 @@
+import {readingMembershipPeriods} from '../dist/workspace/v1-pricing.mjs';
 import {paymentBundleItems} from './payment-settings.mjs';
 
 // Overrides never rewrite the merchant order or its original entitlement snapshot.
@@ -7,7 +8,12 @@ export function managedMemberships(db,userId,at=new Date().toISOString()){
   if(snapshot?.type!=='membership')return [];
   return [{...row,id:'payment:'+row.orderId,origin:'payment',items:paymentBundleItems(snapshot.membershipItems||[],{allowEmpty:true})||[],description:snapshot.description||'',scope:snapshot.scope||null}];
  });
- const admin=db.prepare('SELECT id,product_id AS productId,title,items,starts_at AS startsAt,expires_at AS originalExpiresAt,reason,created_at AS grantedAt FROM admin_membership_grants WHERE user_id=?').all(userId).map(row=>({...row,id:'admin:'+row.id,grantId:row.id,orderId:null,origin:'admin',description:'管理员授予会员',items:paymentBundleItems(JSON.parse(row.items),{allowEmpty:true})||[]}));
+ const admin=db.prepare('SELECT id,product_id AS productId,title,items,starts_at AS startsAt,expires_at AS originalExpiresAt,reason,created_at AS grantedAt FROM admin_membership_grants WHERE user_id=?').all(userId).map(row=>{
+  const periods=readingMembershipPeriods(row.productId);
+  return {...row,id:'admin:'+row.id,grantId:row.id,orderId:null,origin:'admin',description:'管理员授予会员',
+   ...(periods>1?{scope:{readingTerm:{family:'reading-v1',periods},maxLocalChars:3000}}:{}),
+   items:paymentBundleItems(JSON.parse(row.items),{allowEmpty:true})||[]};
+ });
  const overrides=new Map(db.prepare('SELECT * FROM admin_membership_overrides WHERE user_id=?').all(userId).map(row=>[row.grant_key,row]));
  return [...paid,...admin].map(row=>{const override=overrides.get(row.id),expiresAt=override?.expires_at||row.originalExpiresAt,status=override?.status==='revoked'?'revoked':expiresAt<=at?'expired':row.startsAt>at?'scheduled':'active';return {...row,expiresAt,status,...(override?{managementReason:override.reason,managedAt:override.updated_at}:{})};}).sort((a,b)=>b.expiresAt.localeCompare(a.expiresAt)||a.id.localeCompare(b.id));
 }

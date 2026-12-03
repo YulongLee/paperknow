@@ -1,6 +1,7 @@
 import {mountCreditRedemption} from './credit-redemption.mjs';
 import {servicePricingEntry} from './service-pricing.mjs';
-import {entitlementLabel} from './v1-pricing.mjs';
+import {entitlementLabel,readingMembershipPeriods} from './v1-pricing.mjs';
+import {validReadingOffer} from './reading-membership-display.mjs';
 import {commercialBundleOffers} from './commercial-offers.mjs';
 import {v1MemberOffers as commercialMemberOffers} from './v1-pricing.mjs';
 import {specialistWritingOffers} from './specialist-commercial-offers.mjs';
@@ -18,7 +19,7 @@ function ownCommercePages(...pages){let disposed=false;const dispose=()=>{if(dis
 const planFromOffer=offer=>({id:offer.id.replace(/^bundle-/,''),name:offer.title,price:offer.priceCents/100,priceCents:offer.priceCents,durationDays:offer.durationDays,totalUses:offer.totalUses??offer.light,audience:offer.audience,description:offer.description,featured:offer.featured,features:(offer.membershipItems||offer.bundleItems).map(entitlementLabel),available:false});
 export const memberPlans=[
  {id:'free',name:'免费体验',price:0,features:['文献检索与阅读标注','500 MB 云文件空间','20 页 PDF 解析体验'],available:true},
- ...commercialMemberOffers.map(offer=>({...planFromOffer(offer),id:({basic:'standard',premium:'pro'})[offer.id]||offer.id}))
+ ...commercialMemberOffers.filter(offer=>readingMembershipPeriods(offer.id)<=1).map(offer=>({...planFromOffer(offer),id:({basic:'standard',premium:'pro'})[offer.id]||offer.id}))
 ];
 export const launchBundles=commercialBundleOffers.map(planFromOffer);
 export const serviceBundles=revisionBundlePlans.map(plan=>({...plan,price:plan.priceCents/100}));
@@ -48,6 +49,7 @@ function publishedMemberCard(product,index){const price=(product.priceCents/100)
 function validOffer(product,type,products){const days=product?.entitlement?.durationDays??product?.durationDays;if(!product||typeof product.id!=='string'||!product.id||product.id.length>180||products.filter(p=>p?.id===product.id).length!==1||product.status!=='active'||product.purchasable===false||product.currency!=='CNY'||(product?.entitlement?.type||product?.entitlementType)!==type||!Number.isSafeInteger(product.priceCents)||product.priceCents<1||product.priceCents>10000000||!Number.isSafeInteger(days)||days<1||days>366||typeof product.title!=='string'||!product.title.trim()||product.title.length>80||typeof product.description!=='string'||!product.description.trim()||product.description.length>1000)return null;
  const items=type==='bundle'?product.bundleItems??product.entitlement?.bundleItems:product.membershipItems??product.entitlement?.membershipItems;
  if(!Array.isArray(items)||!items.length||items.length>20||items.some(item=>!item||typeof item.key!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(item.key)||items.filter(other=>other?.key===item.key).length!==1||typeof item.title!=='string'||!item.title.trim()||item.title.length>80||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>100000))return null;
+ if(readingMembershipPeriods(product.id)&&!validReadingOffer(product))return null;
  return {...product,durationDays:days,...(type==='bundle'?{bundleItems:items}:{membershipItems:items})};
 }
 function watchOfferCatalogue(section,onOptions,onUnavailable,{ignoreQuantity=false}={}){
@@ -87,32 +89,37 @@ function mountReadingBundle(dashboard){
  const section=dashboard.querySelector('[data-reading-pack]');
  const status=section.querySelector('[data-reading-pack-status]');
  return watchOfferCatalogue(section,options=>{
-  const raw=options.products.find(item=>item?.id==='reading-v1');
-  const product=validOffer(raw,'membership',options.products);
-  if(!product||(raw.entitlementType!=null&&raw.entitlementType!=='membership')||
-     (raw.durationDays!=null&&raw.durationDays!==product.durationDays)){
+  const products=offersByPrice(options.products.filter(item=>readingMembershipPeriods(item?.id)).map(raw=>validOffer(raw,'membership',options.products)).filter(Boolean));
+  if(!products.length){
    status.textContent='文献研读包暂不可购买。';return;
   }
-  const canPay=options.enabled===true&&options.channels.some(channel=>channel?.ready===true&&['wechat','alipay'].includes(channel.provider));
-  status.textContent=canPay?'1 个套餐已上架 · 以收银台再次核验为准':'支付暂不可用，请稍后再试。';
+  const canPay=hasPaymentChannel(options);
+  status.textContent=canPay?`${products.length} 个套餐已上架`:'支付暂不可用，请稍后再试。';
+  section.querySelector('[data-reading-pack-offer]').innerHTML=products.map(product=>readingCard(product,canPay)).join('');
+ },()=>{status.textContent='研读包信息暂时无法加载，请稍后再试。';});
+}
+function hasPaymentChannel(options){
+ return options.enabled===true&&options.channels.some(channel=>channel?.ready===true&&['wechat','alipay'].includes(channel.provider));
+}
+function readingCard(product,canPurchase){
   const keys=new Set(product.membershipItems.map(item=>item.key));
   const summary=[
    keys.has('light-ai')?'问答、总结、片段翻译和局部润色共用轻量 AI 次数。':'',
    keys.has('translation-pages')?'整篇翻译按原文页数计。':''
   ].join('');
-  section.querySelector('[data-reading-pack-offer]').innerHTML=renderPublishedBundleCard(product,{id:'reading',summary},{canPurchase:canPay});
- },()=>{status.textContent='研读包信息暂时无法加载，请稍后再试。';});
+  const periods=readingMembershipPeriods(product.id);
+  return renderPublishedBundleCard(product,{id:'reading',summary,featured:periods===3},{canPurchase});
 }
 function purchaseWays(){return `<section class="commerce-center-methods" aria-labelledby="commerce-ways-heading"><div class="commerce-center-section-title"><h2 id="commerce-ways-heading">三种方式，按你的研究节奏选择</h2><p>会员、积分与套餐分别满足持续、零散和集中使用的需要。</p></div><div class="commerce-center-method-grid">${commerceOptions.map(o=>`<article><span>${icon(o.icon,20)}</span><div><h3>${o.title}</h3><p>${o.caption}</p><small>${o.scene}</small></div></article>`).join('')}</div></section>`;}
-function purchaseFAQ(){return `<section class="card purchase-faq commerce-center-faq"><h2>购买前，了解这些就够了</h2><details><summary>会员、科研积分和套餐有什么区别？</summary><p>会员面向持续使用，按周期提供组合权益；科研积分按档位购买，具体价格、到账数量以服务器当前发布的商品及付款确认页为准；套餐把特定阶段的服务按次数组合。标注“方案预览”的内容尚未上架；正式商品的周期和服务范围以当前商品说明为准。</p></details><details><summary>确认购买后如何付款？</summary><p>确认购买后，在收银台选择当前可用的支付方式。暂未开放收款时不会创建付款订单。积分仅用于已开放的计费任务；收费服务优先使用适用会员权益，其次使用专项套餐，最后使用积分；具体以提交前显示的费用为准。失败或取消会释放预占。</p></details><details><summary>会员会自动续费吗？购买能保证检测结果吗？</summary><p>当前不启用会员自动续费。工具用于辅助研究与内容整理，不承诺检测分数或论文通过。实际服务范围、有效期、退款与开票规则以购买时公布的内容为准。</p></details><details><summary>买会员会送充值积分吗？续购后立即增加次数吗？</summary><p>会员与套餐发放所列权益，不增加充值积分；轻量 AI 共用次数，整篇翻译使用独立页数额度。同一会员方案续购会顺延有效期，新一份次数从新周期开始使用；不同方案独立记录，当前不提供自动升级折算。</p></details><details><summary>遇到交付问题，如何查询与联系支持？</summary><p>请在任务中心查看执行结果，在会员与用量核对实际扣减。退款、对账和开票请在帮助与反馈中提交订单号，或联系 contact@oneshowailab.com，由人工核对处理；当前未提供自助退款和开票入口。</p></details></section>`;}
+function purchaseFAQ(){return `<section class="card purchase-faq commerce-center-faq"><h2>购买前，了解这些就够了</h2><details><summary>会员、科研积分和套餐有什么区别？</summary><p>会员面向持续使用，按周期提供组合权益；科研积分按档位购买，具体价格、到账数量以服务器当前发布的商品及付款确认页为准；套餐把特定阶段的服务按次数组合。标注“方案预览”的内容尚未上架；正式商品的周期和服务范围以当前商品说明为准。</p></details><details><summary>确认购买后如何付款？</summary><p>确认购买后，在收银台选择当前可用的支付方式。暂未开放收款时不会创建付款订单。积分仅用于已开放的计费任务；收费服务优先使用适用会员权益，其次使用专项套餐，最后使用积分；具体以提交前显示的费用为准。失败或取消会释放预占。</p></details><details><summary>会员会自动续费吗？购买能保证检测结果吗？</summary><p>当前不启用会员自动续费。工具用于辅助研究与内容整理，不承诺检测分数或论文通过。实际服务范围、有效期、退款与开票规则以购买时公布的内容为准。</p></details><details><summary>买会员会送充值积分吗？续购后立即增加次数吗？</summary><p>会员与套餐发放所列权益，不增加充值积分；轻量 AI 共用次数，整篇翻译使用独立页数额度。研读月卡、季卡和年卡可跨周期续购，新卡在已购研读卡到期后生效。研读季卡和年卡分期补充次数和页数，每期剩余额度到期失效。</p></details><details><summary>遇到交付问题，如何查询与联系支持？</summary><p>请在任务中心查看执行结果，在会员与用量核对实际扣减。退款、对账和开票请在帮助与反馈中提交订单号，或联系 contact@oneshowailab.com，由人工核对处理；当前未提供自助退款和开票入口。</p></details></section>`;}
 export function mountMemberPlans(){
  clearCreditPage();
- const dashboard=$('.dashboard');dashboard.innerHTML=heading('plans')+`<section class="commerce-center-section" data-member-offers><div class="purchase-section-head commerce-center-section-title"><div><span class="commerce-center-eyebrow">MEMBERSHIP</span><h2>为持续研究，选择一份长期支持</h2><p data-member-description>轻量研读、持续修改或多工具协作，按研究节奏选择。每份会员有效期 30 天，不自动续费。</p></div><span class="commerce-center-unit-note" data-member-status role="status">正在核对已上架会员 · 下列为参考方案</span></div><div class="purchase-plans commerce-member-plans commerce-center-plan-grid" data-member-plan-grid>${memberPlans.map(p=>card(p,'member')).join('')}</div></section>`+purchaseWays()+purchaseFAQ();
+ const dashboard=$('.dashboard');dashboard.innerHTML=heading('plans')+`<section class="commerce-center-section" data-member-offers><div class="purchase-section-head commerce-center-section-title"><div><span class="commerce-center-eyebrow">MEMBERSHIP</span><h2>为持续研究，选择一份长期支持</h2><p data-member-description>轻量研读、持续修改或多工具协作，按研究节奏选择。按所选周期一次购买，不自动续费。</p></div><span class="commerce-center-unit-note" data-member-status role="status">正在核对已上架会员 · 下列为参考方案</span></div><div class="purchase-plans commerce-member-plans commerce-center-plan-grid" data-member-plan-grid>${memberPlans.map(p=>card(p,'member')).join('')}</div></section>`+purchaseWays()+purchaseFAQ();
  const section=dashboard.querySelector('[data-member-offers]');
  return watchOfferCatalogue(section,options=>{
  const products=offersByPrice(options.products.map(product=>validOffer(product,'membership',options.products)).filter(Boolean));
- if(!products.length){section.querySelector('[data-member-status]').textContent='正式会员尚未上架 · 当前为 30 天首发定价方案';return;}
- section.querySelector('[data-member-plan-grid]').innerHTML=card(memberPlans[0],'member')+products.map((product,index)=>publishedMemberCard(product,index)).join('');section.querySelector('[data-member-description]').textContent='以下会员方案来自服务器当前发布的商品，按具体服务范围与有效期选择。';section.querySelector('[data-member-status]').textContent='价格与有效期已核对 · 付款前请再次确认';const notice=dashboard.querySelector('.commerce-center-availability');notice.querySelector('span').innerHTML=icon('shield',16)+'会员商品';notice.querySelector('p').textContent='会员价格、有效期与服务说明已发布，收银台会再次核验。当前不启用自动续费。';
+ if(!products.length){section.querySelector('[data-member-status]').textContent='正式会员尚未上架 · 当前仅展示参考方案';return;}
+ section.querySelector('[data-member-plan-grid]').innerHTML=card(memberPlans[0],'member')+products.map((product,index)=>readingMembershipPeriods(product.id)?readingCard(product,hasPaymentChannel(options)):publishedMemberCard(product,index)).join('');section.querySelector('[data-member-description]').textContent='以下会员方案来自服务器当前发布的商品，按具体服务范围与有效期选择。';section.querySelector('[data-member-status]').textContent='价格与有效期已核对 · 付款前请再次确认';const notice=dashboard.querySelector('.commerce-center-availability');notice.querySelector('span').innerHTML=icon('shield',16)+'会员商品';notice.querySelector('p').textContent='会员价格、有效期与服务说明已发布，收银台会再次核验。当前不启用自动续费。';
  },()=>{section.querySelector('[data-member-status]').textContent='正式会员信息暂未取得 · 当前仅展示参考方案';});
 }
 

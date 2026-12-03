@@ -578,3 +578,15 @@ test('revoked administration rights clear pricing data during a save and escaped
   const escaped = await page(t, { data: { channels, billing, encryptionReady: true, catalog: [{ ...catalog[0], membershipItems: [{ key: 'polish', title: injected, quantity: 2 }] }] } });
   assert.equal(escaped.$('#admin-content img'), null); assert.equal(escaped.$('#product-basic-membership-0-title').value, injected); assert.equal(escaped.win.pwned, undefined);
 });
+
+test('reading term product editor distinguishes each period’s AI allowance from storage capacity',async t=>{
+  const items=[{key:'light-ai',title:'阅读',quantity:60},{key:'cloud-mb',title:'云容量',quantity:2048}];
+  const item={id:'reading-year-v1',title:'研读年卡',status:'active',priceCents:23900,durationDays:365,entitlementType:'membership',membershipItems:items,description:'全年研读'};
+  const ui=await page(t,{data:{channels,catalog:[item],encryptionReady:true}});
+  const form=ui.$('[data-payment-product="reading-year-v1"]');
+  assert.equal(form.querySelector('[name=durationDays]').readOnly,true);
+  assert.match(form.textContent,/共 12 期/);
+  assert.doesNotMatch(form.textContent,/不按日或按月重置|本次有效期内的总次数/);
+  const labels=[...form.querySelectorAll('[data-quantity-label]')].map(label=>label.textContent);
+  assert.deepEqual(labels,['每期额度（次）','容量上限（MB）']);
+});

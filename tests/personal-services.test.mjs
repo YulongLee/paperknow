@@ -227,3 +227,13 @@ test('manual support offers order and privacy categories without executing refun
   category.value='个人信息请求';category.dispatchEvent(new window.Event('change',{bubbles:true}));assert.match(document.querySelector('#feedback-guidance').textContent,/删除个人信息或注销账户/);assert.match(document.querySelector('#feedback-guidance').textContent,/人工受理并核对账户归属，处理进度将另行反馈/);
  }finally{env.dom.window.close();}
 });
+
+test('current reading period in account usage comes from the grant and reports its next reset',async()=>{
+ const scope={readingTerm:{family:'reading-v1',periods:12}};
+ const item={type:'membership',title:'签发时的标题',product_id:'reading-year-v1',starts_at:'2026-01-01',expires_at:'2099-01-01',
+  scope,currentPeriod:{number:7,periods:12,startsAt:'2026-07-01',expiresAt:'2026-07-31'},usage:[{key:'light-ai',title:'轻量 AI',quantity:60,used:4,held:1,remaining:55}]};
+ const env=setup(async path=>path==='/payments/entitlements'?{items:[item]}:path==='/capabilities'?{}:{counts:{}});
+ try{await renderOnlinePersonal('membership',env.ctx);const grant=env.ctx.target.querySelector('.account-entitlement');
+  assert.match(grant.textContent,/第 7 \/ 12 期/);assert.match(grant.textContent,/下次额度更新：2026-07-31/);assert.match(grant.textContent,/剩余 55/);
+ }finally{env.dom.window.close();}
+});

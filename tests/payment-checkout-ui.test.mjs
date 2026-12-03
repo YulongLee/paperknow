@@ -1,4 +1,5 @@
-import {entitlementUnit} from '../dist/workspace/v1-pricing.mjs';
+import {readingPeriodSummary,readingSnapshotPeriods,validReadingOffer} from '../dist/workspace/reading-membership-display.mjs';
+import {entitlementUnit,readingMembershipPeriods} from '../dist/workspace/v1-pricing.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -23,6 +24,7 @@ async function fixture(t,{guest=false,catalogue={enabled:true,channels,products}
  const realNow=w.Date.now;w.Date.now=()=>realNow()+clockOffset;
  const calls=[],qrInputs=[],navigations=[],created=[];let cleanups=[];
  const order={id:'o1',outTradeNo:'PK20261015001',title:'100 研究币',amountCents:1000,currency:'CNY',provider:'wechat',status:'pending',qrContent:'weixin://wxpay/bizpayurl?pr=actual-provider-qr',createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+15*60*1000).toISOString(),...orderOverride};
+ Object.assign(w,{readingPeriodSummary,readingSnapshotPeriods,validReadingOffer,readingMembershipPeriods});
  w.entitlementUnit=entitlementUnit;w.esc=esc;w.icon=icon;w.toolBanner=toolBanner;w.withStableView=withStableView;
  w.fetch=async(path,options={})=>{const body=options.body?JSON.parse(options.body):undefined;calls.push({path,options,body});const custom=onRequest&&await onRequest(path,options,body);if(custom)return custom;if(path==='/api/auth/me')return guest?response({error:'请登录'},401):response({user:{id:'u1'}});if(path==='/api/payments/options')return response(catalogue);if(path==='/api/orders'&&!body)return response({items});if(path==='/api/orders'&&body){const item={...order,provider:body.provider};created.push(item);return response({item});}if(path==='/api/orders/o1')return response({item:order});if(path==='/api/orders/o1/query')return response({item:order});throw new Error('Unexpected API '+path);};
  w.eval(source+'\nwindow.paymentTest={renderPaymentCheckout,renderPaymentOrders};');
@@ -339,4 +341,17 @@ test('ordinary business conflicts remain retryable and do not masquerade as acco
 
 test('refreshing order history after an account switch removes the original account records',async t=>{
  let owner='u1';const f=await fixture(t,{items:[{id:'secret-order',title:'原账户订单私有标题',status:'paid',amountCents:2000}],onRequest:path=>path==='/api/auth/me'?response({user:{id:owner}}):null});await f.orders();assert.match(f.doc.body.textContent,/原账户订单私有标题/);owner='u2';click(f,'[data-orders-refresh]');await settle(()=>f.doc.body.textContent.includes('账户已变化'));assert.doesNotMatch(f.doc.body.textContent,/原账户订单私有标题/);assert.equal(f.doc.querySelector('[data-payment-order]'),null);assert.equal(f.calls.filter(call=>call.path==='/api/orders'&&!call.body).length,1);
+});
+
+test('annual reading checkout shows the order period, per-period quantities and one storage capacity',async t=>{
+ const scope={readingTerm:{family:'reading-v1',periods:12}};
+ const product={...memberProduct,id:'reading-year-v1',title:'研读年卡',durationDays:365,priceCents:23900,scope,
+  membershipItems:[{key:'light-ai',title:'轻量 AI',quantity:60},{key:'cloud-mb',title:'存储容量',quantity:2048}],
+  entitlement:{type:'membership',durationDays:365,scope}};
+ const f=await fixture(t,{initialProductId:product.id,catalogue:{enabled:true,channels,products:[product]}});
+ const summary=f.doc.querySelector('.payment-summary').textContent;
+ assert.match(summary,/12 期.*末期 35 天/);assert.match(summary,/60 次 \/ 期/);assert.match(summary,/2 GB（全期）/);
+ assert.match(summary,/¥239\.00/);
+ assert.equal(f.doc.querySelector('[data-payment-reselect]').hash,'#membership/bundles?mode=reading');
+ assert.equal(f.calls.filter(call=>call.body).length,0);
 });

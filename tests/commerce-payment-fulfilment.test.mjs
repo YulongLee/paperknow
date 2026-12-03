@@ -142,8 +142,8 @@ test('V1 memberships and packages fulfil exact immutable resources through WeCha
  // The payment service holds the same storage object but a shallow config copy.
  const payments=createPaymentService(f.db,{...f.config,billing:f.billing});
  applyV1Commerce(f.db,planV1Commerce(f.db).expected);
- const options=payments.options();assert.equal(options.commercialVersion,'2026-10-31-v1');assert.equal(options.products.length,10);assert.ok(options.products.every(p=>p.purchasable),JSON.stringify(options.products.filter(p=>!p.purchasable).map(p=>p.id)));
- assert.deepEqual(options.products.filter(p=>p.entitlementType==='membership').map(p=>p.priceCents).sort((a,b)=>a-b),[2990,6990]);
+ const options=payments.options();assert.equal(options.commercialVersion,'2026-10-31-v1');assert.equal(options.products.length,12);assert.ok(options.products.every(p=>p.purchasable),JSON.stringify(options.products.filter(p=>!p.purchasable).map(p=>p.id)));
+ assert.deepEqual(options.products.filter(p=>p.entitlementType==='membership').map(p=>p.priceCents).sort((a,b)=>a-b),[2990,6990,7900,23900]);
  for(const provider of ['wechat','alipay'])for(const product of options.products.filter(p=>p.entitlementType!=='credits')){
   const user=f.seed(),request={productId:product.id,provider,idempotencyKey:'v1-'+randomUUID()},order=(await payments.create(user,request)).item;
   assert.equal(order.amountCents,product.priceCents);assert.equal(order.status,'pending');assert.equal(payments.entitlements(user).items.length,0);
@@ -152,8 +152,8 @@ test('V1 memberships and packages fulfil exact immutable resources through WeCha
   f.db.prepare('UPDATE products SET rules=? WHERE id=?').run(JSON.stringify(edited),product.id);
   await f.notify(order);await f.notify(order);const paid=payments.getOrder(user,order.id).item;assert.equal(paid.status,'paid');assert.equal(paid.amountCents,product.priceCents);
   const ent=payments.entitlements(user),member=product.entitlementType==='membership',rows=member?ent.items:ent.bundles;assert.equal(rows.length,1);assert.equal(ent.credits.balance,0);
-  const row=rows[0];assert.equal(Date.parse(row.expires_at||row.expiresAt)-Date.parse(row.starts_at||row.startsAt),(member?30:180)*86400000);
-  const snapshot=JSON.parse(f.db.prepare('SELECT entitlement FROM payment_orders WHERE order_id=?').get(order.id).entitlement);assert.equal(snapshot.scope.version,'2026-10-31-v1');assert.deepEqual(snapshot[member?'membershipItems':'bundleItems'],product[member?'membershipItems':'bundleItems']);
+  const row=rows[0];assert.equal(Date.parse(row.expires_at||row.expiresAt)-Date.parse(row.starts_at||row.startsAt),product.durationDays*86400000);
+  const snapshot=JSON.parse(f.db.prepare('SELECT entitlement FROM payment_orders WHERE order_id=?').get(order.id).entitlement);assert.equal(snapshot.scope.version,'2026-10-31-v1');assert.deepEqual(snapshot.scope,product.scope);assert.deepEqual(snapshot[member?'membershipItems':'bundleItems'],product[member?'membershipItems':'bundleItems']);
   f.db.prepare('UPDATE products SET rules=? WHERE id=?').run(saved,product.id);
  }
 });

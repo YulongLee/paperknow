@@ -1,3 +1,4 @@
+import {readingAllowancePeriod} from './reading-period.mjs';
 import {managedMemberships} from './admin-user-entitlements.mjs';
 import {v1CommercialEnabled} from './v1-commercial-policy.mjs';
 import {compute} from './compute.mjs';
@@ -35,14 +36,29 @@ export async function commercialDocumentPages(db,file,config){
  if(!Number.isSafeInteger(pages)||pages<1||pages>100)fail(400,'当前文档最多支持 100 页，请拆分文档后处理；尚未扣费。');
  db.prepare('INSERT OR IGNORE INTO commercial_document_metrics VALUES(?,?,?)').run(file.sha256,file.kind,pages);return pages;
 }
-export function reserveParsePages(db,userId,jobId,pages){
+export function parsePageUsage(db,userId,key,period){
+ if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='commercial_parse_reservations'").get())return {held:0,used:0};
+ const range=period?' AND r.created_at>=? AND r.created_at<?':'';
+ const times=period?[period.startsAt,period.expiresAt]:[];
+ return db.prepare(`SELECT coalesce(sum(CASE WHEN j.status IN ('queued','running') THEN r.pages ELSE 0 END),0) held,
+  coalesce(sum(CASE WHEN j.status='completed' THEN r.pages ELSE 0 END),0) used
+  FROM commercial_parse_reservations r JOIN jobs j ON j.id=r.job_id WHERE r.user_id=? AND r.grant_key=?${range}`).get(userId,key,...times);
+}
+
+export function reserveParsePages(db,userId,jobId,pages,at=new Date().toISOString()){
  if(!v1CommercialEnabled(db))return;
  db.exec(`CREATE TABLE IF NOT EXISTS commercial_parse_reservations(job_id TEXT PRIMARY KEY REFERENCES jobs(id),user_id TEXT NOT NULL REFERENCES users(id),grant_key TEXT NOT NULL,pages INTEGER NOT NULL CHECK(pages>0),created_at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS commercial_parse_usage ON commercial_parse_reservations(user_id,grant_key,created_at);
  CREATE TRIGGER IF NOT EXISTS commercial_parse_no_update BEFORE UPDATE ON commercial_parse_reservations BEGIN SELECT RAISE(ABORT,'解析页数记录不可修改'); END;
  CREATE TRIGGER IF NOT EXISTS commercial_parse_no_delete BEFORE DELETE ON commercial_parse_reservations BEGIN SELECT RAISE(ABORT,'解析页数记录不可删除'); END;`);
  if(db.prepare('SELECT 1 FROM commercial_parse_reservations WHERE job_id=?').get(jobId))return;
- const consumed=key=>db.prepare("SELECT coalesce(sum(r.pages),0) n FROM commercial_parse_reservations r JOIN jobs j ON j.id=r.job_id WHERE r.user_id=? AND r.grant_key=? AND j.status IN ('queued','running','completed')").get(userId,key).n;
- const options=[...activeResourceGrants(db,userId).flatMap(g=>g.items.filter(i=>i.key==='parse-pages').map(i=>({key:g.id,quantity:i.quantity}))),{key:'free-trial',quantity:20}];
- const selected=options.find(o=>o.quantity-consumed(o.key)>=pages);if(!selected)fail(402,'PDF 解析页数额度不足；请使用适用会员或选择其他文献。本次未提交解析。');
- db.prepare('INSERT INTO commercial_parse_reservations VALUES(?,?,?,?,?)').run(jobId,userId,selected.key,pages,new Date().toISOString());
+ const options=activeResourceGrants(db,userId,at).flatMap(grant=>grant.items.filter(item=>item.key==='parse-pages')
+  .map(item=>({key:grant.id,quantity:item.quantity,period:readingAllowancePeriod(grant,at)})));
+ options.push({key:'free-trial',quantity:20});
+ const selected=options.find(option=>{
+  const {held,used}=parsePageUsage(db,userId,option.key,option.period);
+  return option.quantity-held-used>=pages;
+ });
+ if(!selected)fail(402,'PDF 解析页数额度不足；请使用适用会员或选择其他文献。本次未提交解析。');
+ db.prepare('INSERT INTO commercial_parse_reservations VALUES(?,?,?,?,?)').run(jobId,userId,selected.key,pages,at);
 }

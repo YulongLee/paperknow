@@ -4,6 +4,7 @@ import {generateKeyPairSync,randomBytes,randomUUID} from 'node:crypto';
 import {database} from '../backend/database.mjs';
 import {createBillingService,billingServiceTypes} from '../backend/billing-service.mjs';
 import {createPaymentService} from '../backend/payment-service.mjs';
+import {applyV1Commerce,planV1Commerce} from '../backend/v1-commercial-launch.mjs';
 import {savePaymentProduct} from '../backend/payment-settings.mjs';
 import {createAdminUserManagement} from '../backend/admin-user-management.mjs';
 import {managedMemberships} from '../backend/admin-user-entitlements.mjs';
@@ -11,7 +12,7 @@ import {managedMemberships} from '../backend/admin-user-entitlements.mjs';
 const day=86400000,rsa=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
 const credentials={appId:'wx1234567890abcdef',merchantId:'1234567890',merchantSerial:'1234567890ABCDEF1234567890ABCDEF',privateKey:rsa.privateKey,apiV3Key:'b'.repeat(32),platformPublicKeyId:'PUB_KEY_ID_1234567890',platformPublicKey:rsa.publicKey};
 
-function fixture(t){
+function fixture(t,{reading=false}={}){
  const db=database(':memory:'),user={id:'renewal-owner'},admin={id:'renewal-admin'},remote=new Map();t.after(()=>db.close());
  for(const who of [user,admin])db.prepare('INSERT INTO users(id,name,role,created_at) VALUES(?,?,?,?)').run(who.id,who.id,who===admin?'admin':'user',new Date().toISOString());
  const config={paymentConfigKey:randomBytes(32).toString('base64'),aiURL:'https://example.invalid/v1/chat/completions',aiKey:'synthetic-only',aiModel:'fixture',paymentAdapters:{
@@ -20,6 +21,15 @@ function fixture(t){
  }};
  const billing=createBillingService(db,config);billing.saveRules({version:billing.rules().version,services:billingServiceTypes.map(({key})=>({key,mode:key==='agent'?'disabled':'paid',creditCost:key==='agent'?null:10}))});config.billing=billing;
  for(const id of ['basic','advanced'])savePaymentProduct(db,id,{title:'合成30天会员',description:'隔离的会员续购与管理边界测试',status:'active',priceCents:100,durationDays:30,membershipItems:[{key:'polish',title:'学术润色',quantity:2}]});
+ if(reading){
+  Object.assign(config,{
+   agentEnabled:true,getAgentSettings:()=>({enabled:true,engine:'claude-agent-sdk',baseURL:'https://example.invalid',apiKey:'fixture',model:'fixture',version:'fixture'}),
+   mineruEnabled:true,mineruToken:'synthetic-parser-token',documentTranslationEnabled:true,
+   documentTranslationAccessKeyId:'synthetic-fixture',documentTranslationAccessKeySecret:'synthetic-fixture',
+   storage:{provider:'aliyun_oss',bucket:'fixture',read(){},putArtifact(){},readArtifact(){},removeArtifact(){},signedOriginalURL(){}}
+  });
+  applyV1Commerce(db,planV1Commerce(db).expected);
+ }
  const payments=createPaymentService(db,config);payments.settings.save('wechat',{enabled:true,...credentials},admin.id);
  const transaction=fn=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(error){db.exec('ROLLBACK');throw error;}};
  const management=createAdminUserManagement(db,{billing,transaction,audit(){}});
@@ -77,4 +87,38 @@ test('another product or independent administrator grant cannot defer a paid mem
  const f=fixture(t),different=await f.paid('advanced'),beforeDifferent=f.grant(different.id),now=new Date().toISOString();
  f.db.prepare('INSERT INTO admin_membership_grants VALUES(?,?,?,?,?,?,?,?,?,?)').run(randomUUID(),f.user.id,'basic','合成独立授予',JSON.stringify([{key:'polish',title:'学术润色',quantity:2}]),now,new Date(Date.now()+90*day).toISOString(),f.admin.id,'合成授予',now);
  const before=Date.now(),second=await f.paid();f.immediate(f.grant(second.id),before,Date.now());assert.deepEqual(f.grant(different.id),beforeDifferent);
+});
+
+test('reading month, quarter and year queue across products, keep purchase snapshots and grant each term only once',async t=>{
+ const f=fixture(t,{reading:true});
+ const month=await f.paid('reading-v1'),quarter=await f.pending('reading-quarter-v1'),year=await f.pending('reading-year-v1');
+ await Promise.all([f.notify(quarter),f.notify(year)]);
+ await Promise.all([f.notify(year),f.notify(quarter)]);
+ const grants=[f.grant(quarter.id),f.grant(year.id)].sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
+ assert.equal(grants[0].starts_at,f.grant(month.id).expires_at);
+ assert.equal(grants[1].starts_at,grants[0].expires_at);
+ for(const [order,price,days,periods] of [[quarter,7900,90,3],[year,23900,365,12]]){
+  const grant=f.grant(order.id),history=f.payments.getOrder(f.user,order.id).item;
+  assert.equal(Date.parse(grant.expires_at)-Date.parse(grant.starts_at),days*day);
+  assert.equal(history.amountCents,price);
+  assert.deepEqual(history.scope.readingTerm,{family:'reading-v1',periods});
+  assert.equal(history.membershipItems.find(i=>i.key==='light-ai').quantity,60);
+ }
+ const membership=f.payments.entitlements(f.user).items;
+ assert.equal(membership.length,3);
+ assert.ok(membership.every(item=>!item.currentPeriod));
+ const additional=await f.paid('reading-v1'),professional=await f.paid('professional-v1');
+ assert.equal(f.grant(additional.id).starts_at,grants[1].expires_at);
+ assert.ok(f.grant(professional.id).starts_at<grants[0].starts_at);
+ assert.equal(f.billing.balance(f.user.id).balance,0);
+});
+
+test('a paid annual reading membership exposes current period and immutable order rights',async t=>{
+ const f=fixture(t,{reading:true}),annual=await f.paid('reading-year-v1');
+ const item=f.payments.entitlements(f.user).items.find(i=>i.order_id===annual.id);
+ assert.equal(item.currentPeriod.number,1);
+ assert.equal(item.currentPeriod.periods,12);
+ assert.equal(item.currentPeriod.startsAt,item.starts_at);
+ assert.equal(Date.parse(item.currentPeriod.expiresAt)-Date.parse(item.starts_at),30*day);
+ assert.equal(item.scope.readingTerm.periods,12);
 });

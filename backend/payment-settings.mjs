@@ -1,5 +1,6 @@
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {validateProvider} from './payment-providers.mjs';
+import {readingMembershipPeriods,readingMembershipDays} from '../dist/workspace/v1-pricing.mjs';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 export const paymentProviders=['wechat','alipay'];
 const fields={wechat:['appId','merchantId','merchantSerial','platformPublicKeyId'],alipay:['appId','sellerId']};
@@ -59,6 +60,11 @@ export function paymentBundleItems(value,{allowEmpty=false}={}){
  }
  return items;
 }
+function validReadingTerm(id,scope,type,days,items){
+ const periods=readingMembershipPeriods(id);
+ if(periods<=1)return !scope?.readingTerm;
+ return type==='membership'&&days===readingMembershipDays(id)&&Boolean(items?.length)&&scope?.readingTerm?.family==='reading-v1'&&scope.readingTerm.periods===periods;
+}
 export function paymentCatalog(db,{all=false}={}){
  return db.prepare('SELECT * FROM products ORDER BY id').all().flatMap(p=>{
   let rules;try{rules=JSON.parse(p.rules);}catch{}if(!rules||typeof rules!=='object'||Array.isArray(rules))rules={};
@@ -69,7 +75,7 @@ export function paymentCatalog(db,{all=false}={}){
   const membershipItems=entitlementType==='membership'?paymentBundleItems(rules.membershipItems||[],{allowEmpty:true}):[];
   const validDuration=durationDays>=1&&durationDays<=366,validEntitlement=entitlementType==='membership'?validDuration:entitlementType==='credits'?creditAmount!==null:entitlementType==='bundle'&&validDuration&&Boolean(bundleItems?.length);
   const description=typeof rules.description==='string'?rules.description:'';
-  const active=p.status==='active'&&priceCents!==null&&validEntitlement&&Boolean(description.trim());
+  const active=p.status==='active'&&priceCents!==null&&validEntitlement&&validReadingTerm(p.id,rules.scope,entitlementType,durationDays,membershipItems)&&Boolean(description.trim());
   if(!all&&!active)return [];
   const scope=rules.scope&&typeof rules.scope==='object'&&!Array.isArray(rules.scope)?rules.scope:null;
   const entitlementBase=entitlementType==='credits'?{type:'credits',creditAmount}:entitlementType==='bundle'?{type:'bundle',durationDays,bundleItems:bundleItems||[]}:{type:'membership',durationDays,membershipItems:membershipItems||[]};
@@ -101,6 +107,7 @@ export function savePaymentProduct(db,id,input){
   if(days!==null)fail(400,'积分商品不配置会员有效期');
   if(creditAmount!==null&&(!Number.isSafeInteger(creditAmount)||creditAmount<1||creditAmount>1000000))fail(400,'充值积分应为 1～1000000 的整数');
  }
+ if(input.status==='active'&&!validReadingTerm(id,previous?.scope,type,days,membershipItems))fail(400,'请核对研读卡对应的有效期、期数和每期权益后再上架');
  if(input.status==='active'&&(!price||!(type==='credits'?creditAmount:days)||!input.description.trim()))fail(400,'上架前请明确价格、可交付权益及数量或有效期');
  db.prepare('UPDATE products SET title=?,status=?,rules=? WHERE id=?').run(input.title.trim(),input.status,JSON.stringify({...((previous?.scope&&typeof previous.scope==='object')?{scope:previous.scope}:{}),priceCents:price,durationDays:type==='credits'?null:days,...(type==='credits'?{creditAmount}:type==='bundle'?{bundleItems}:{membershipItems}),description:input.description.trim(),entitlementType:type,paymentEnabled:input.status==='active'}),id);
  return paymentCatalog(db,{all:true}).find(p=>p.id===id);

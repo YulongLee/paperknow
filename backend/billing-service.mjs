@@ -1,5 +1,6 @@
 import {initializeCreditCodes,creditCodeTotal,creditCodeLedger} from './credit-code-schema.mjs';
-import {cloudUsage} from './commercial-resources.mjs';
+import {cloudUsage,parsePageUsage} from './commercial-resources.mjs';
+import {readingAllowancePeriod} from './reading-period.mjs';
 import {resourceEntitlementKeys,v1ExtraServices} from '../dist/workspace/v1-pricing.mjs';
 import {v1CommercialEnabled} from './v1-commercial-policy.mjs';
 import {literatureBillingKeys,literaturePricingKey,isLiteratureBillingKey,literatureBillingTitle} from '../dist/workspace/literature-billing-catalog.mjs';
@@ -154,7 +155,14 @@ export function createBillingService(db,config={}){
   if(!keys.has(type))fail(400,'不支持的计费服务');serviceKey=subservice(type,serviceKey);const policy=rules(),parent=policy.services.find(value=>value.key===type),tools=serviceKey?toolRules():null,child=tools?.services.find(value=>value.key===serviceKey),item=child?{...parent,title:child.title,mode:child.effectiveMode,creditCost:child.effectiveCreditCost,available:child.available}:parent;
   if(!item.available)fail(503,'当前服务尚未启用');if(item.mode==='disabled')fail(503,'当前服务已暂停');return {...item,version:policy.version,serviceKey,toolVersion:tools?.version??null};
  }
- function counts(orderId,key){const admin=typeof orderId==='string'&&orderId.startsWith('admin:');return db.prepare(`SELECT COALESCE(sum(CASE WHEN status='held' THEN entitlement_units ELSE 0 END),0) held,COALESCE(sum(CASE WHEN status='settled' THEN entitlement_units ELSE 0 END),0) used FROM billing_reservations WHERE ${admin?'source_grant_id':'source_order'}=? AND COALESCE(entitlement_key,type)=? AND status IN ('held','settled')`).get(admin?orderId.slice(6):orderId,key);}
+ function counts(orderId,key,period){
+  const admin=orderId.startsWith('admin:');
+  const range=period?' AND created_at>=? AND created_at<?':'',times=period?[period.startsAt,period.expiresAt]:[];
+  return db.prepare(`SELECT COALESCE(sum(CASE WHEN status='held' THEN entitlement_units ELSE 0 END),0) held,
+   COALESCE(sum(CASE WHEN status='settled' THEN entitlement_units ELSE 0 END),0) used
+   FROM billing_reservations WHERE ${admin?'source_grant_id':'source_order'}=? AND COALESCE(entitlement_key,type)=? AND status IN ('held','settled')${range}`)
+   .get(admin?orderId.slice(6):orderId,key,...times);
+ }
  function grants(userId,source){
   const membership=source==='membership';if(membership)return managedMemberships(db,userId,clock()).filter(row=>row.status!=='revoked').map(row=>({orderId:row.origin==='admin'?row.id:row.orderId,startsAt:row.startsAt,expiresAt:row.expiresAt,items:validItems(row.items),scope:row.scope||null})).sort((a,b)=>a.expiresAt.localeCompare(b.expiresAt)||a.orderId.localeCompare(b.orderId));const table='payment_bundle_entitlements';
   return db.prepare(`SELECT e.order_id AS orderId,e.starts_at AS startsAt,e.expires_at AS expiresAt,d.entitlement FROM ${table} e JOIN payment_orders d ON d.order_id=e.order_id JOIN orders o ON o.id=e.order_id WHERE e.user_id=? AND o.user_id=? AND o.status='paid' ORDER BY e.expires_at,e.starts_at,e.order_id`).all(userId,userId).flatMap(row=>{
@@ -166,7 +174,7 @@ export function createBillingService(db,config={}){
  function grantQuota(grant,type,now){
   if(!grant||grant.startsAt>now||grant.expiresAt<=now)return null;
   const item=grant.items.find(item=>item.key===type);if(!item)return null;
-  const usage=counts(grant.orderId,type);return {...item,...usage,remaining:Math.max(0,item.quantity-usage.held-usage.used),expiresAt:grant.expiresAt};
+  const usage=counts(grant.orderId,type,readingAllowancePeriod(grant,now));return {...item,...usage,remaining:Math.max(0,item.quantity-usage.held-usage.used),expiresAt:grant.expiresAt};
  }
  function quota(userId,source,orderId,type,now){return grantQuota(grants(userId,source).find(item=>item.orderId===orderId),type,now);}
 
@@ -181,12 +189,16 @@ export function createBillingService(db,config={}){
   if(!isObject(input)||Object.keys(input).some(key=>!['type','serviceKey','context'].includes(key))||input.context!==undefined&&(!isObject(input.context)||JSON.stringify(input.context).length>1500))fail(400,'请选择有效的服务');
   const item=service(input.type,input.serviceKey),now=clock();let source='free',sourceOrderId=null,creditCost=0,entitlementKey=null,entitlementUnits=1;
   const context=input.context||{},v1=v1CommercialEnabled(db);
+  let expiresAt=new Date(Date.parse(now)+5*60000).toISOString();
   const eligible=(grant,key)=>{const q=grantQuota(grant,key,now),units=key==='translation-pages'?context.pages:1;if(!Number.isSafeInteger(units)||units<1||!q||q.remaining<units)return false;if(key==='light-ai'&&(!Number.isSafeInteger(context.characters)||context.characters>(item.serviceKey==='literature-read'?18000:3000)||!['literature-read','literature-answer','literature-translate',null].includes(item.serviceKey)))return false;const s=grant.scope;if(s?.version&&context.targetWords>(({thesis:30000,proposal:6000,summary:8000,taskbook:3000,article:10000,course:5000,practice:8000,idea:1500,questionnaire:6000})[context.kind]||Infinity))return false;if(s?.maxTargetWords&&context.targetWords>s.maxTargetWords)return false;if(s?.maxLocalChars&&['polish','review'].includes(item.key)&&context.characters>s.maxLocalChars)return false;if(s?.maxRevisionChars&&item.serviceKey?.startsWith('revision-')&&context.characters>s.maxRevisionChars)return false;if(s?.maxSlides&&item.serviceKey?.startsWith('presentation-')&&context.pages>s.maxSlides)return false;return true;};
   if(item.mode==='paid'){
    source='credits';creditCost=item.creditCost;
    for(const candidate of ['membership','bundle']){
     const availableGrants=grants(user.id,candidate),options=item.serviceKey?(detectionKeys.has(item.serviceKey)?[item.serviceKey]:(isLiteratureBillingKey(item.serviceKey)?[...new Set([item.serviceKey,...literatureBillingKeys,item.key])]:[item.serviceKey,item.key])):[item.key];if(v1){if(item.serviceKey?.startsWith('literature-document'))options.splice(0,options.length,'translation-pages','literature-translate');else if(isLiteratureBillingKey(item.serviceKey)||['polish','review'].includes(item.key))options.unshift('light-ai');if(item.serviceKey==='thesis-long'&&context.level)options.unshift('thesis-'+({'专科':'junior','本科':'bachelor','硕士':'master','博士':'doctor','研究工作者':'researcher'})[context.level]);if(item.serviceKey==='presentation-enhanced'&&['presentation-ai','presentation-proposal','presentation-thesis'].includes(context.legacyPresentationKey))options.unshift(context.legacyPresentationKey);if(item.serviceKey==='revision-targeted')options.unshift(context.revisionKind==='aigc'?'revision-aigc':'revision-reduce');}let chosen;for(const key of options){const grant=availableGrants.find(grant=>eligible(grant,key));if(grant){chosen={grant,key};break;}}
-    if(chosen){source=candidate;sourceOrderId=chosen.grant.orderId;entitlementKey=chosen.key;entitlementUnits=chosen.key==='translation-pages'?context.pages:1;creditCost=0;break;}
+    if(chosen){
+     const period=readingAllowancePeriod(chosen.grant,now);
+     if(period&&period.expiresAt<expiresAt)expiresAt=period.expiresAt;
+     source=candidate;sourceOrderId=chosen.grant.orderId;entitlementKey=chosen.key;entitlementUnits=chosen.key==='translation-pages'?context.pages:1;creditCost=0;break;}
    }
    if(v1&&source==='credits'&&context.targetWords>(({thesis:30000,proposal:6000,summary:8000,taskbook:3000,article:10000,course:5000,practice:8000,idea:1500,questionnaire:6000})[context.kind]||Infinity))fail(400,'目标字数超出当前服务范围，请调整后生成；尚未扣费。');
    if(source==='credits'&&totals(user.id).available<creditCost)fail(402,'可用积分不足，请充值或选择有效权益');
@@ -194,7 +206,7 @@ export function createBillingService(db,config={}){
   // Quotes are short-lived confirmation credentials, never financial history.
   // Bound cleanup work and keep a full day after expiry for recent request retries.
   db.prepare('DELETE FROM billing_quotes WHERE token IN (SELECT token FROM billing_quotes WHERE expires_at<? ORDER BY expires_at,token LIMIT 500)').run(new Date(Date.parse(now)-86400000).toISOString());
-  const token=randomBytes(32).toString('base64url'),expiresAt=new Date(Date.parse(now)+5*60000).toISOString();
+  const token=randomBytes(32).toString('base64url');
   const adminGrantId=source==='membership'&&sourceOrderId?.startsWith('admin:')?sourceOrderId.slice(6):null;
   db.prepare('INSERT INTO billing_quotes(token,user_id,type,source,source_order,source_grant_id,credits,policy_version,expires_at,used,service_key,entitlement_key,tool_policy_version,entitlement_units,work_context) VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)').run(token,user.id,item.key,source,adminGrantId?null:sourceOrderId,adminGrantId,creditCost,item.version,expiresAt,item.serviceKey,entitlementKey,item.toolVersion,entitlementUnits,JSON.stringify(context));
   return {token,type:item.key,title:item.title,amountCents:creditCost*10,entitlementUnits,source,sourceOrderId,creditCost,expiresAt,policyVersion:item.version,...(item.serviceKey?{serviceKey:item.serviceKey,toolPolicyVersion:item.toolVersion}:{}),...(entitlementKey?{entitlementKey}:{})};
@@ -242,7 +254,20 @@ export function createBillingService(db,config={}){
   return {...totals(userId),ledger};
  }
  function entitlements(userId){
-  const usage=source=>Object.fromEntries(grants(userId,source).map(grant=>[grant.orderId,grant.items.map(item=>{let {held,used}=counts(grant.orderId,item.key);if(item.key==='cloud-mb'){held=0;used=Math.ceil(cloudUsage(db,userId)/1024/1024);}if(item.key==='parse-pages'&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='commercial_parse_reservations'").get()){const x=db.prepare("SELECT coalesce(sum(CASE WHEN j.status IN ('queued','running') THEN r.pages ELSE 0 END),0) held,coalesce(sum(CASE WHEN j.status='completed' THEN r.pages ELSE 0 END),0) used FROM commercial_parse_reservations r JOIN jobs j ON j.id=r.job_id WHERE r.user_id=? AND r.grant_key=?").get(userId,grant.orderId.startsWith('admin:')?grant.orderId:'payment:'+grant.orderId);held=x.held;used=x.used;}return {...item,held,used,remaining:Math.max(0,item.quantity-held-used)};})]));
+  const now=clock();
+  const usage=source=>Object.fromEntries(grants(userId,source).map(grant=>{
+   const period=readingAllowancePeriod(grant,now);
+   const items=grant.items.map(item=>{
+    let usage;
+    if(item.key==='cloud-mb')usage={held:0,used:Math.ceil(cloudUsage(db,userId)/1024/1024)};
+    else if(item.key==='parse-pages'){
+     const key=grant.orderId.startsWith('admin:')?grant.orderId:'payment:'+grant.orderId;
+     usage=parsePageUsage(db,userId,key,period);
+    }else usage=counts(grant.orderId,item.key,period);
+    return {...item,...usage,remaining:Math.max(0,item.quantity-usage.held-usage.used)};
+   });
+   return [grant.orderId,items];
+  }));
   return {reservations:db.prepare('SELECT * FROM billing_reservations WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100').all(userId).map(reservation),membershipUsage:usage('membership'),bundleUsage:usage('bundle')};
  }
  return {rules,saveRules,toolRules,saveToolRules,quote,reserve,settle,release,balance,entitlements,isBillable};
