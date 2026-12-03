@@ -268,14 +268,27 @@ test('the reading package uses only the live membership price, period, quotas an
   assert.equal(panel.querySelector('a'),null);
   resolveCatalogue({ok:true,json:async()=>options});
   await settle();
-  assert.match(panel.textContent,/¥39.12.*45 天/);
-  assert.deepEqual([...panel.querySelectorAll('dd')].map(el=>el.textContent),['72 次','32 页','90 页','3 GB']);
-  assert.match(panel.querySelector('details').textContent,/研读会员 <b>春季<\/b>/);
-  assert.match(panel.querySelector('.commerce-reading-price').textContent,/不自动续费/);
-  assert.match(panel.querySelector('.commerce-reading-usage').textContent,/问答、总结和片段翻译共用.*整篇翻译按原文页数/);
+  const cards=panel.querySelectorAll('.purchase-plan');
+  assert.equal(cards.length,1);
+  const card=cards[0],cover=card.querySelector('.commerce-center-plan-cover');
+  assert.match(cover.querySelector('.purchase-price').textContent,/¥\s*39\.12/);
+  assert.match(cover.textContent,/45\s*天/);
+  assert.match(panel.textContent,/研读会员 <b>春季<\/b>/);
+  assert.equal(panel.querySelector('h3 b,details b'),null);
+  const body=card.querySelector('.commerce-center-plan-body'),list=body.querySelector('ul');
+  const labels=[...list.querySelectorAll('li')].map(el=>el.textContent.replace(/\s+/g,''));
+  const expected=[['轻量AI共用次数','72次'],['整篇翻译','32页'],['PDF解析','90页'],['云文件容量','3GB']];
+  assert.equal(labels.length,expected.length);
+  for(const [title,quota] of expected){
+   assert.ok(labels.some(label=>label.includes(title)&&label.includes(quota)),title+' '+quota);
+  }
+  assert.match(panel.textContent,/不自动续费/);
+  assert.match(panel.textContent,/问答/);
+  assert.match(panel.textContent,/原文页数/);
   assert.match(panel.querySelector('details').textContent,/下一周期/);
-  assert.equal(panel.querySelector('details b'),null);
-  assert.equal(panel.querySelector('a').getAttribute('href'),'#membership/pay?product=reading-v1');
+  const buy=body.querySelector('a[href="#membership/pay?product=reading-v1"]');
+  assert.ok(buy);
+  assert.ok(list.compareDocumentPosition(buy)&dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.equal(document.querySelectorAll('a[href*="membership/pay"]').length,1);
   assert.deepEqual(dom.requests.map(request=>[request.url,request.method]),[['/api/payments/options','GET']]);
   page.dispose();

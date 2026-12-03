@@ -261,7 +261,7 @@
 @media(prefers-reduced-motion:reduce){#app .dashboard .commerce-center-tab,#app .dashboard .commerce-center-tab-art,#app .dashboard .commerce-center-plan,#app .dashboard .commerce-center-form .commerce-credit-pack{transition:none}#app .dashboard .commerce-center-tab:hover,#app .dashboard .commerce-center-tab:hover .commerce-center-tab-art,#app .dashboard .commerce-center-plan:hover,#app .dashboard .commerce-center-form .commerce-credit-pack:hover{transform:none}}
 .commerce-service-prices{margin-top:20px;padding:18px;border:1px solid #dbe7fa;border-radius:14px;background:#f7faff}.commerce-service-prices:empty{display:none}.commerce-service-prices h4{margin:0 0 10px;font-size:14px;color:#244165}.commerce-service-prices>div{display:flex;justify-content:space-between;gap:14px;padding:8px 0;color:#61718a;font-size:12px}.commerce-service-prices b{color:#2761cf;white-space:nowrap}.commerce-service-prices small{display:block;margin-top:10px;color:#7b89a0;line-height:1.8}
 
-/* Both specialist families share one frame and the same card rhythm. */
+/* Shared layout for the specialist package categories. */
 #app .dashboard .commerce-bundle-family>.commerce-center-kind-tabs{margin:0 0 24px}
 #app .dashboard [data-specialist-panel] .commerce-center-section-title{min-height:84px;align-items:flex-start}
 #app .dashboard [data-specialist-panel] .commerce-center-plan ul{min-height:238px}
@@ -270,19 +270,8 @@
 #app .dashboard .commerce-center-subnav>div{display:flex;flex-wrap:wrap;gap:18px;align-items:center}#app .dashboard .commerce-center-subnav .commerce-redeem-entry{font-weight:650}
 
 #app .dashboard .commerce-center-kind-tabs{max-width:100%;flex-wrap:wrap}
-#app .dashboard .commerce-reading-pack{background:var(--commerce-surface);border:1px solid var(--commerce-border);border-radius:16px;padding:clamp(20px,3vw,36px);color:var(--commerce-text)}
-#app .dashboard .commerce-reading-pack h2{margin:0;font-size:22px;line-height:1.4}
-#app .dashboard .commerce-reading-pack [role=status]{margin:12px 0 0;color:var(--commerce-muted)}
-#app .dashboard .commerce-reading-purchase{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;margin:14px 0 20px}
-#app .dashboard .commerce-reading-price{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;margin:0;color:var(--commerce-muted)}
-#app .dashboard .commerce-reading-price strong{font-size:28px;line-height:1.2;color:var(--commerce-text);font-variant-numeric:tabular-nums}
-#app .dashboard .commerce-reading-benefits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:1px;overflow:hidden;margin:0;background:var(--commerce-border);border:1px solid var(--commerce-border);border-radius:10px}
-#app .dashboard .commerce-reading-benefits>div{min-width:0;background:var(--commerce-soft);padding:14px 16px}
-#app .dashboard .commerce-reading-benefits dt{font-size:13px;color:var(--commerce-muted);overflow-wrap:anywhere}
-#app .dashboard .commerce-reading-benefits dd{margin:3px 0 0;font-weight:650;font-size:19px}
-#app .dashboard .commerce-reading-benefits small{font-size:13px;font-weight:500}
-#app .dashboard .commerce-reading-usage{margin:12px 0 0;font-size:13px;color:var(--commerce-muted);line-height:1.7}
-#app .dashboard .commerce-reading-details{margin-top:16px;line-height:1.7;font-size:13px}
-#app .dashboard .commerce-reading-details summary{cursor:pointer;font-weight:600}
-#app .dashboard .commerce-reading-details p{margin:8px 0 0;color:var(--commerce-muted)}
+#app .dashboard .commerce-center-plan-reading .commerce-center-plan-cover::before{background-image:url('/workspace/assets/feature-art-v1/reading-library-320.webp')}
+#app .dashboard .commerce-reading-details{margin:0 0 14px;color:var(--commerce-muted);font-size:12px;line-height:1.7}
+#app .dashboard .commerce-reading-details summary{width:fit-content;cursor:pointer;color:var(--commerce-text);font-weight:600}
+#app .dashboard .commerce-reading-details p{margin:8px 0 0;overflow-wrap:anywhere}
 @media(max-width:576px){#app .dashboard .commerce-center-kind-tabs a{padding:10px 12px}}

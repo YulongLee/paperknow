@@ -1,6 +1,6 @@
 import {mountCreditRedemption} from './credit-redemption.mjs';
 import {servicePricingEntry} from './service-pricing.mjs';
-import {entitlementLabel,entitlementUnit} from './v1-pricing.mjs';
+import {entitlementLabel} from './v1-pricing.mjs';
 import {commercialBundleOffers} from './commercial-offers.mjs';
 import {v1MemberOffers as commercialMemberOffers} from './v1-pricing.mjs';
 import {specialistWritingOffers} from './specialist-commercial-offers.mjs';
@@ -76,11 +76,13 @@ function loadPublishedBundles(dashboard,plans){const section=dashboard.querySele
 function mountReadingBundle(dashboard){
  dashboard.innerHTML=heading('bundles')+`<section class="commerce-bundle-family" aria-labelledby="reading-pack-title">
   ${bundleKinds('reading')}
-  <article class="commerce-reading-pack" data-reading-pack>
-   <h2 id="reading-pack-title">文献研读包</h2>
-   <p data-reading-pack-status role="status">正在获取研读包权益…</p>
-   <div data-reading-pack-offer></div>
-  </article>
+  <section class="commerce-center-section" data-specialist-panel="reading" data-reading-pack>
+   <header class="purchase-section-head commerce-center-section-title">
+    <div><span class="commerce-center-eyebrow">RESEARCH BUNDLES</span><h2 id="reading-pack-title">文献研读包</h2><p>适合集中查阅文献、对照翻译和反复提问的读者。</p></div>
+    <span class="commerce-center-unit-note" data-reading-pack-status role="status">正在获取研读包权益…</span>
+   </header>
+   <div class="purchase-plans commerce-center-plan-grid" data-reading-pack-offer></div>
+  </section>
  </section>`+purchaseFAQ();
  const section=dashboard.querySelector('[data-reading-pack]');
  const status=section.querySelector('[data-reading-pack-status]');
@@ -92,26 +94,13 @@ function mountReadingBundle(dashboard){
    status.textContent='文献研读包暂不可购买。';return;
   }
   const canPay=options.enabled===true&&options.channels.some(channel=>channel?.ready===true&&['wechat','alipay'].includes(channel.provider));
-  status.textContent=canPay?'':'支付暂不可用，请稍后再试。';
-  status.hidden=canPay;
-  const items=product.membershipItems.map(item=>{
-   let value=item.quantity.toLocaleString('zh-CN'),unit=entitlementUnit(item.key);
-   if(item.key==='cloud-mb'&&item.quantity%1024===0){value=String(item.quantity/1024);unit='GB';}
-   return `<div><dt>${escapeHTML(item.title)}</dt><dd>${value} <small>${unit}</small></dd></div>`;
-  }).join('');
-  const uses=[];
-  if(product.membershipItems.some(item=>item.key==='light-ai'))uses.push('文献问答、总结和片段翻译共用轻量 AI 次数。');
-  if(product.membershipItems.some(item=>item.key==='translation-pages'))uses.push('整篇翻译按原文页数计。');
-  section.querySelector('[data-reading-pack-offer]').innerHTML=`
-   <div class="commerce-reading-purchase"><p class="commerce-reading-price"><strong>¥${(product.priceCents/100).toFixed(2)}</strong><span>/ ${product.durationDays} 天 · 不自动续费</span></p>
-    ${canPay?`<a class="btn primary" href="#membership/pay?product=reading-v1" data-commerce-offer="member:reading-v1">确认购买 ${icon('arrow',16)}</a>`:''}
-   </div>
-   <dl class="commerce-reading-benefits">${items}</dl>
-   ${uses.length?`<p class="commerce-reading-usage">${uses.join('')}</p>`:''}
-   <details class="commerce-reading-details"><summary>权益与续购说明</summary>
-    <p>本包与会员中心的「${escapeHTML(product.title)}」共用同一份权益。续购的次数从下一周期开始使用。</p>
-    <p>${escapeHTML(product.description)}</p>
-   </details>`;
+  status.textContent=canPay?'1 个套餐已上架 · 以收银台再次核验为准':'支付暂不可用，请稍后再试。';
+  const keys=new Set(product.membershipItems.map(item=>item.key));
+  const summary=[
+   keys.has('light-ai')?'问答、总结、片段翻译和局部润色共用轻量 AI 次数。':'',
+   keys.has('translation-pages')?'整篇翻译按原文页数计。':''
+  ].join('');
+  section.querySelector('[data-reading-pack-offer]').innerHTML=renderPublishedBundleCard(product,{id:'reading',summary},{canPurchase:canPay});
  },()=>{status.textContent='研读包信息暂时无法加载，请稍后再试。';});
 }
 function purchaseWays(){return `<section class="commerce-center-methods" aria-labelledby="commerce-ways-heading"><div class="commerce-center-section-title"><h2 id="commerce-ways-heading">三种方式，按你的研究节奏选择</h2><p>会员、积分与套餐分别满足持续、零散和集中使用的需要。</p></div><div class="commerce-center-method-grid">${commerceOptions.map(o=>`<article><span>${icon(o.icon,20)}</span><div><h3>${o.title}</h3><p>${o.caption}</p><small>${o.scene}</small></div></article>`).join('')}</div></section>`;}
