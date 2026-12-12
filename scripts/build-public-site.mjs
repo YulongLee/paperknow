@@ -8,7 +8,7 @@ import {buildPublicSamples} from './build-public-samples.mjs';
 const projectRoot=fileURLToPath(new URL('../',import.meta.url));
 export const siteURL='https://paperknow.cn';
 export const updatedAt='2026-11-04';
-export const homeModifiedAt='2026-11-04';
+export const homeModifiedAt='2026-12-12';
 const siteName='PaperKnow科研助手';
 const operator='oneshowailab-paperknow';
 const email='contact@oneshowailab.com';
@@ -17,17 +17,36 @@ const json=value=>JSON.stringify(value).replace(/</g,'\\u003c');
 const categoryNames={writing:'AI 写作',literature:'文献研读',reduce:'降重复率',aigc:'降AI率',detection:'论文检测',ppt:'PPT 创作',format:'格式排版',research:'科研工具'};
 const titleFor=page=>page.title.includes('PaperKnow')?page.title:`${page.title}｜PaperKnow`;
 const homeTitle=siteName;
-const homeDescription='PaperKnow科研助手提供 AI 论文写作与毕业论文初稿生成，覆盖开题报告、文献综述、期刊文章等 10 类任务，衔接 PDF 文献研读与翻译、论文检测、报告定向优化、PPT、DOCX 排版、科研绘图与公式编辑；已保存项目与文件统一云端管理。';
+// Google Search Console publishes this ownership tag on the canonical homepage only.
+const googleVerification='<meta name="google-site-verification" content="OJaTp5Xr_bd7TlXo1mwapXFUUxwVJ4QJFX1RE5S40ZE" />';
+const homeDescription='PaperKnow科研助手支持 AI 论文写作、开题报告、文献综述等 10 类任务。用自己的资料生成可编辑的 Word 初稿，继续做 PDF 论文翻译、论文检测与报告定向优化、DOCX 排版、答辩 PPT、科研绘图及公式编辑。文稿与资料统一云端管理。';
+// Shared categories have multiple views. Route each topic to its actual starting point.
+const startingViews=new Map([
+ ['/features/ai-detection/','view=ai'],
+ ['/features/pdf-translation/','view=library'],
+ ['/features/citation-format/','view=search'],
+ ['/features/formula-editor/','mode=formula'],
+]);
+function workspaceAction(page){
+ if(page.tool)return '/workspace.html#tool/'+page.tool;
+ if(!page.category)return '/workspace.html#home';
+ const view=startingViews.get(page.slug);
+ return '/workspace.html#category/'+page.category+(view?'?'+view:'');
+}
 
 function graphFor(page){
  const url=siteURL+page.slug;
  const graph=[
   {'@type':'Organization','@id':siteURL+'/#organization',name:operator,url:siteURL+'/',email,logo:siteURL+'/brand/paperknow-symbol.svg'},
-  {'@type':'WebSite','@id':siteURL+'/#website',url:siteURL+'/',name:siteName,inLanguage:'zh-CN',publisher:{'@id':siteURL+'/#organization'}},
+  {'@type':'WebSite','@id':siteURL+'/#website',url:siteURL+'/',name:siteName,alternateName:'PaperKnow',inLanguage:'zh-CN',publisher:{'@id':siteURL+'/#organization'}},
   {'@type':'WebApplication','@id':siteURL+'/#application',name:siteName,url:siteURL+'/',applicationCategory:'EducationalApplication',browserRequirements:'需要支持 JavaScript 的现代浏览器',description:'10 类写作与研究任务、毕业论文五步确认与分章生成、文献检索、双文档翻译与原文问答、报告定向优化、论文重复率与 AI 率检测、网页 PPT 预览与编辑、DOCX 智能排版、科研绘图及 LaTeX 公式编辑；已保存资料统一云端管理。',publisher:{'@id':siteURL+'/#organization'}},
   {'@type':'WebPage','@id':url+'#webpage',url,name:page.slug==='/'?homeTitle:titleFor(page),description:page.description,inLanguage:'zh-CN',isPartOf:{'@id':siteURL+'/#website'},about:{'@id':siteURL+'/#application'},dateModified:page.modifiedAt||(page.slug==='/'?homeModifiedAt:updatedAt)}
  ];
- if(page.slug!=='/'){
+ const webPage=graph.find(node=>node['@type']==='WebPage');
+ if(page.slug==='/'){
+  webPage.mainEntity={'@id':siteURL+'/#application'};
+ }else{
+  webPage.breadcrumb={'@id':url+'#breadcrumbs'};
   const parent=page.slug.startsWith('/features/')&&page.slug!=='/features/'?{name:'功能介绍',url:siteURL+'/features/'}:page.slug.startsWith('/guides/')&&page.slug!=='/guides/'?{name:'使用指南',url:siteURL+'/guides/'}:null;
   const entries=[{name:'首页',url:siteURL+'/'},...(parent?[parent]:[]),{name:page.title,url}];
   graph.push({'@type':'BreadcrumbList','@id':url+'#breadcrumbs',itemListElement:entries.map((item,i)=>({'@type':'ListItem',position:i+1,name:item.name,item:item.url}))});
@@ -66,6 +85,7 @@ function pageCards(pages){
 }
 function samplesHTML(slug){
  const samples={
+  '/features/data-analysis/':{text:'用四条虚构的阅读记录试算。选择“阅读时长（分钟）”列，比较跳过缺失值和填零的差别。',files:[['reading-time.csv','下载阅读时长示例（CSV）']]},
   '/guides/paper-outline/':{text:'下面是一份自制结构示例，用于观察标题层级与材料安排，不是 AI 生成的正文，也不包含真实研究结果。',files:[['paper-outline.txt','下载大纲结构示例（TXT）']]},
   '/guides/material-comparison/':{text:'这两份自制文本共享一个完整段落。JSON 结果由网站同版本的本地比对引擎实际计算，可用给定原文复现；不是全网查重，也不代表真实用户论文。',files:[['comparison-paper.txt','下载待比对文本'],['comparison-reference.txt','下载对照文本'],['comparison-result.json','查看实际比对结果（JSON）']]},
   '/guides/research-charts/':{text:'下图使用自制演示数值，由网站同版本基础图表渲染函数生成。CSV 与 SVG 用于核对数值和图形关系，与当前 AI 绘图生成流程分开，不代表真实研究发现。',image:true,files:[['research-data.csv','下载示例数据（CSV）'],['research-chart.svg','下载实际生成的图形（SVG）']]}
@@ -77,7 +97,7 @@ function samplesHTML(slug){
 function renderPage(page,pages,header){
  const sectionHTML=(page.sections||[]).map(renderSection).join('');
  const related=(page.related||[]).map(slug=>pages.find(p=>p.slug===slug)).filter(Boolean);
- const action=page.tool?`/workspace.html#tool/${page.tool}`:page.category?`/workspace.html#category/${page.category}`:'/workspace.html#home';
+ const action=workspaceAction(page);
  const actionText=page.ctaLabel||(page.category?`进入${categoryNames[page.category]}`:'进入工作台');
  const contactAction=page.slug==='/contact/'?`<a class="public-button" href="mailto:${email}">邮件联系支持 <span aria-hidden="true">↗</span></a>`:'';
  const cardPages=page.directory==='features'?featurePages:page.directory==='guides'?guidePages:null;
@@ -91,18 +111,22 @@ export async function buildPublicSite({outDir=resolve(projectRoot,'dist')}={}){
  if(!header)throw new Error('Homepage header missing');
  const publicHeader=header.replace('class="nav-active" href="/" aria-current="page"','href="/"').replace('href="#download"','href="/#download"').replace('href="#plans"','href="/#plans"').replace(/\sdata-service-start(?:="[^"]*"|='[^']*')?/g,'');
  const pages=[
-  {slug:'/features/',title:'论文与科研功能介绍',h1:'围绕你的论文，找到适合的工具',eyebrow:'PAPERKNOW · 功能介绍',description:'查看 PaperKnow AI 写作、文献研读、降重、材料比对、PPT、格式排版与科研工具的实际使用范围和流程。',intro:'从研究问题、大纲和资料整理开始，到格式检查、图表与汇报准备。先了解每项能力的输入、输出与当前范围，再进入适合的工作流程。',directory:'features'},
+  {slug:'/features/',modifiedAt:'2026-12-12',title:'AI 论文与科研工具｜文献研读、写作、检测与排版',h1:'按研究任务选择论文与科研工具',eyebrow:'PAPERKNOW · 功能介绍',description:'在 PaperKnow 查找文献研读与翻译、参考文献格式转换、问卷设计、数据分析、AI 写作、论文检测、修改排版、答辩 PPT 和科研绘图工具。',intro:'选题阶段可以从文献检索、开题报告或问卷设计开始。有了初稿，可以核对引用、检查重复内容、按学校模板排版，或制作答辩 PPT。',directory:'features'},
   ...featurePages,
-  {slug:'/guides/',title:'论文与科研工具使用指南',h1:'按实际步骤，完成你的研究任务',eyebrow:'PAPERKNOW · 使用指南',description:'阅读 PaperKnow 论文大纲、材料比对、DOCX 格式、开题与毕业 PPT、科研图表的操作指南。',intro:'这些指南说明各项工具当前可用的操作、输入材料和结果复核方式。示例用于学习步骤，研究内容和最终成果由你核实完善。',directory:'guides'},
+  {slug:'/guides/',modifiedAt:'2026-12-12',title:'论文与科研工具使用指南',h1:'论文从提纲到答辩，分步查看操作示例',eyebrow:'PAPERKNOW · 使用指南',description:'通过 PaperKnow 的提纲、查重报告、DOCX 排版、答辩 PPT 与科研绘图示例，了解要准备哪些材料、如何操作和复核结果。',intro:'写作前可以下载提纲示例。已有文稿时，按指南核对检测报告、模板样式和汇报图表。',directory:'guides'},
   ...guidePages,...infoPages.filter(p=>p.publish!==false)
  ];
  const slugs=new Set();
  for(const page of pages){
   if(!/^\/(?:[a-z0-9-]+\/)+$/.test(page.slug)||slugs.has(page.slug))throw new Error('Invalid or duplicate public page: '+page.slug);
   if(!page.title||!page.description||!page.h1||!page.intro)throw new Error('Incomplete public page: '+page.slug);
-  if(page.tool&&!['writing','proposal','summary','article'].includes(page.tool))throw new Error('Unknown public tool destination: '+page.slug);
+  if(page.category&&!Object.hasOwn(categoryNames,page.category))throw new Error('Unknown workspace category: '+page.slug);
+  if(page.tool&&!['writing','proposal','summary','article','questionnaire','analysis'].includes(page.tool))throw new Error('Unknown public tool destination: '+page.slug);
   for(const section of page.sections||[])for(const link of section.links||[])if(typeof link.label!=='string'||!link.label.trim()||typeof link.href!=='string'||!/^\/(?!\/)[a-zA-Z0-9/#?=&%._-]*$/.test(link.href))throw new Error('Invalid public content link: '+page.slug);
   slugs.add(page.slug);
+ }
+ for(const page of pages){
+  for(const related of page.related||[])if(!slugs.has(related)||related===page.slug)throw new Error('Invalid related page: '+page.slug+' -> '+related);
  }
  await mkdir(outDir,{recursive:true});
  await buildPublicSamples(outDir);
@@ -114,7 +138,7 @@ export async function buildPublicSite({outDir=resolve(projectRoot,'dist')}={}){
   manifest.pages.push({slug:page.slug,file,modifiedAt:page.modifiedAt||updatedAt,title:page.title});
  }
  let home=original;
- const meta=pageMetadata({slug:'/',description:homeDescription,modifiedAt:homeModifiedAt});
+ const meta=[pageMetadata({slug:'/',description:homeDescription,modifiedAt:homeModifiedAt}),googleVerification].join('\n');
  if(home.includes('<!-- seo:start -->'))home=home.replace(/<!-- seo:start -->[\s\S]*?<!-- seo:end -->/,`<!-- seo:start -->\n${meta}\n<!-- seo:end -->`);
  else home=home.replace(/<title>[\s\S]*?<\/title>\s*<meta name="description"[^>]*>/,`<!-- seo:start -->\n${meta}\n<!-- seo:end -->`);
  await writeFile(resolve(outDir,'index.html'),home);

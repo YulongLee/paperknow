@@ -3,44 +3,44 @@
     {
       "slug": "/features/",
       "file": "features/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "论文与科研功能介绍"
+      "modifiedAt": "2026-12-12",
+      "title": "AI 论文与科研工具｜文献研读、写作、检测与排版"
     },
     {
       "slug": "/features/ai-writing/",
       "file": "features/ai-writing/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "AI论文写作与AI论文生成器｜毕业论文初稿生成"
+      "modifiedAt": "2026-12-12",
+      "title": "AI论文写作与毕业论文初稿生成｜提纲、分章写作和 Word 导出"
     },
     {
       "slug": "/features/ai-reading/",
       "file": "features/ai-reading/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "AI 读文献｜文献检索上传、原文问答与总结翻译"
+      "modifiedAt": "2026-12-12",
+      "title": "AI 读文献｜文献检索、PDF 论文问答与原文定位"
     },
     {
       "slug": "/features/reduce-similarity/",
       "file": "features/reduce-similarity/index.html",
-      "modifiedAt": "2026-11-04",
+      "modifiedAt": "2026-12-12",
       "title": "论文降重｜检测报告定向修改、段落处理与Word导出"
     },
     {
       "slug": "/features/reduce-ai/",
       "file": "features/reduce-ai/index.html",
-      "modifiedAt": "2026-11-04",
+      "modifiedAt": "2026-12-12",
       "title": "论文降AI率｜报告定向修改、段落优化与整篇双降"
     },
     {
       "slug": "/features/similarity-check/",
       "file": "features/similarity-check/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "论文检测｜重复率检测与 AI 率检测报告"
+      "modifiedAt": "2026-12-12",
+      "title": "论文重复率检测与查重报告｜原文标注、来源对照与联合检测"
     },
     {
       "slug": "/features/ppt/",
       "file": "features/ppt/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "答辩 PPT 制作｜开题、毕业与可编辑 PPTX"
+      "modifiedAt": "2026-12-12",
+      "title": "毕业答辩 PPT 制作｜论文转 PPT、开题汇报与可编辑 PPTX"
     },
     {
       "slug": "/features/format/",
@@ -51,8 +51,8 @@
     {
       "slug": "/features/research-tools/",
       "file": "features/research-tools/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "AI 科研绘图与公式编辑｜描述生成图片、LaTeX 实时预览"
+      "modifiedAt": "2026-12-12",
+      "title": "AI 科研绘图｜论文配图、流程图与数据图表示例"
     },
     {
       "slug": "/features/undergraduate-thesis/",
@@ -91,9 +91,45 @@
       "title": "论文自动修改与论文润色工具｜初稿审查、表达和引用完善"
     },
     {
+      "slug": "/features/pdf-translation/",
+      "file": "features/pdf-translation/index.html",
+      "modifiedAt": "2026-12-12",
+      "title": "PDF论文翻译｜中英全文翻译、双语对照阅读与译文下载"
+    },
+    {
+      "slug": "/features/citation-format/",
+      "file": "features/citation-format/index.html",
+      "modifiedAt": "2026-12-12",
+      "title": "参考文献格式转换｜GB/T 7714、APA、BibTeX 与 RIS 导出"
+    },
+    {
+      "slug": "/features/ai-detection/",
+      "file": "features/ai-detection/index.html",
+      "modifiedAt": "2026-12-12",
+      "title": "论文AI率检测｜AIGC 疑似片段标注、逐句建议与报告下载"
+    },
+    {
+      "slug": "/features/questionnaire/",
+      "file": "features/questionnaire/index.html",
+      "modifiedAt": "2026-12-12",
+      "title": "AI问卷生成与问卷设计｜编辑题目、发布收集和导出答卷"
+    },
+    {
+      "slug": "/features/data-analysis/",
+      "file": "features/data-analysis/index.html",
+      "modifiedAt": "2026-12-12",
+      "title": "论文数据分析｜Excel、CSV 描述统计与相关分析"
+    },
+    {
+      "slug": "/features/formula-editor/",
+      "file": "features/formula-editor/index.html",
+      "modifiedAt": "2026-12-12",
+      "title": "在线公式编辑器｜图片转 LaTeX，导出可编辑 Word 公式"
+    },
+    {
       "slug": "/guides/",
       "file": "guides/index.html",
-      "modifiedAt": "2026-11-04",
+      "modifiedAt": "2026-12-12",
       "title": "论文与科研工具使用指南"
     },
     {
@@ -105,7 +141,7 @@
     {
       "slug": "/guides/material-comparison/",
       "file": "guides/material-comparison/index.html",
-      "modifiedAt": "2026-11-04",
+      "modifiedAt": "2026-12-12",
       "title": "论文检测报告怎么看｜原文标注、来源对照与修改建议"
     },
     {

@@ -1,11 +1,13 @@
 import {keywordFeaturePages,keywordGuidePages} from './public-keyword-content.mjs';
+import {studyPages} from './public-study-content.mjs';
+import {methodPages} from './public-method-content.mjs';
 
 const coreFeaturePages = [
   {
     "slug": "/features/ai-writing/",
-    "modifiedAt": "2026-11-04",
-    "title": "AI论文写作与AI论文生成器｜毕业论文初稿生成",
-    "description": "PaperKnow AI论文写作提供毕业论文初稿生成、开题报告、文献综述与期刊文章等10类任务。作为AI论文生成器，支持专属提纲、章节内容设置、初稿完善和DOCX导出，项目与文件统一云端管理。",
+    "modifiedAt": "2026-12-12",
+    "title": "AI论文写作与毕业论文初稿生成｜提纲、分章写作和 Word 导出",
+    "description": "准备写毕业论文时，可以在 PaperKnow 用题目、文献和研究记录生成提纲与初稿，下载可编辑 DOCX。已有初稿也可上传，补充资料后检查和编排终稿。本页以课堂反馈研究演示材料如何写进章节。",
     "h1": "AI论文写作，从专属提纲到可编辑初稿",
     "eyebrow": "论文写作 · 大纲与章节",
     "intro": "用 AI 写论文，先把题目、研究问题和要求整理清楚。PaperKnow 是面向学生与研究者的毕业论文写作工具，支持 AI 生成专属提纲、按章节撰写与保存初稿，再结合补充材料检查、完善和编排终稿。也可以上传已有初稿，继续当前研究工作。",
@@ -15,7 +17,7 @@ const coreFeaturePages = [
       {
         "heading": "AI论文生成器怎样使用",
         "paragraphs": [
-          "选择毕业论文、开题报告、文献综述、期刊文章等对应任务，填写题目、学段、专业、语言与目标篇幅。精准知识补充用于加入研究资料、写作要求和学校模板；文献与提纲确认后，按实际步骤生成和完善文稿。"
+          "以毕业论文为例，先填写题目、学段、专业和目标篇幅，在「精准知识补充」里加入研究资料与写作要求。确认文献和提纲后，进入「初稿撰写」生成正文。"
         ],
         "items": [
           "AI 生成专属提纲或上传已有提纲，直接进入结构编辑。",
@@ -54,14 +56,18 @@ const coreFeaturePages = [
         }
       },
       {
-        "heading": "让论文围绕你的研究内容展开",
+        "heading": "写作示例：课堂反馈记录怎样写进论文",
         "paragraphs": [
-          "研究问题、方法、资料与文献应当服务同一个题目。题录可帮助组织研究范围；需要论述文献结论时，应取得可引用摘要或正文。系统结合已确认的来源整理引用，不把题名当成已经读到的研究结果。"
+          "假设你的题目是《课堂反馈方式与学生参与》，手里有一份观察表，表头是「课次、反馈方式、回应学生编号」。写作要求可以这样填：“比较口头提问与匿名投票两种方式。以课次为单位，同一学生在同一节课多次回应只计一次。先写观察方法，统计结果等我补充。”",
+          "对应的「观察指标」一节可以写成：“每节课按反馈方式分别统计参与回应的学生人数，依据匿名编号去除同一节课内的重复回应。”这句话交代了计数方法。要写哪种方式的参与率更高，还需要各课次的实到人数和核对过的回应人数。"
         ],
-        "items": [
-          "已有实际结果时，补充记录、数据说明和分析依据。",
-          "开展仿真研究时，保留模拟方法、数据说明与适用范围。",
-          "图表依据对应章节与数据生成，核对单位、标签、关系与结论。"
+        "links": [
+          {
+            "label": "查看课堂反馈研究的完整提纲示例",
+            "href": "/samples/paper-outline.txt"
+          },
+          {"label": "怎样把研究问题写成调查问卷", "href": "/features/questionnaire/"},
+          {"label": "用 Excel 或 CSV 复核论文数据", "href": "/features/data-analysis/"}
         ]
       },
       {
@@ -130,10 +136,10 @@ const coreFeaturePages = [
   },
   {
     "slug": "/features/ai-reading/",
-    "modifiedAt": "2026-11-04",
-    "title": "AI 读文献｜文献检索上传、原文问答与总结翻译",
-    "description": "PaperKnow 文献研读支持文献查找、PDF上传、原文问答、知识点总结和双PDF翻译联动，提供阅读标注、窗口调整与云端文件复用，让原文和AI辅助阅读在同一页面衔接。",
-    "h1": "打开一篇论文，和 AI 一起读懂研究",
+    "modifiedAt": "2026-12-12",
+    "title": "AI 读文献｜文献检索、PDF 论文问答与原文定位",
+    "description": "检索论文或上传 PDF，在 PaperKnow 阅读原文、提问、总结方法和结论，点击回答依据返回对应段落。英文文献可对照译文阅读，选中题录后可批量导出参考文献。",
+    "h1": "用 AI 读文献，随时回到原文核对答案",
     "eyebrow": "文献研读 · 原文与 AI 同屏",
     "intro": "从检索主题或上传文献开始，打开论文后在左侧阅读原文、右侧使用 AI 助手。支持原文问答、知识点总结与翻译，窗口可调整；文献、笔记和已保存文件在同一账户管理，可继续阅读和使用。",
     "category": "literature",
@@ -166,7 +172,7 @@ const coreFeaturePages = [
           ]
         },
         "paragraphs": [
-          "上传 PDF 最大 20MB、最多 100 页；当前入口上传的 DOCX、TXT 最大 2MB。原件保存在当前账户，可在文件管理中复用。仅有摘要的检索结果会明确标注，不能冒充已经读取全文。"
+          "上传 PDF 最大 20MB、最多 100 页。DOCX、TXT 最大 2MB。原件保存在当前账户，可在文件管理中复用。检索结果只有摘要时，回答依据限于摘要。"
         ]
       },
       {
@@ -180,7 +186,8 @@ const coreFeaturePages = [
           "按需要将真实题录加入资料记录，再导入你有权使用的正文或摘要。",
           "有开放全文链接不等于 PaperKnow 已下载或阅读原文；全文以来源页面的实际可访问内容为准。",
           "论文写作中的参考文献推荐同样来自题录检索，是否选用及确认引用仍由你核对。"
-        ]
+        ],
+        "links": [{"label": "参考文献格式转换与国标引用示例", "href": "/features/citation-format/"}]
       },
       {
         "heading": "先确认你实际持有哪一类材料",
@@ -209,11 +216,12 @@ const coreFeaturePages = [
         ]
       },
       {
-        "heading": "双文档翻译：对照阅读并保留成果",
+        "heading": "PDF 论文翻译与双语对照阅读",
         "paragraphs": [
           "在文献阅读页发起整篇中英互译后，可并排查看原文 PDF 与译文，联动定位对应内容。阅读窗口可调整，便于核对专业术语、数值、公式与图表。",
-          "原件、译文与已保存阅读记录归属当前账户。整篇文档翻译的输入格式、大小、页数与下载格式以当前任务入口为准。"
-        ]
+          "例如，想确认论文结论是否适用于某一组人，可以先问“作者排除了哪些样本？”，再点击原文依据，核对方法部分的入组条件和表格脚注。"
+        ],
+        "links": [{"label": "如何翻译整篇 PDF、对照阅读和下载译文", "href": "/features/pdf-translation/"}]
       }
     ],
     "faqs": [
@@ -273,14 +281,14 @@ const coreFeaturePages = [
         }
       },
       {
-        "heading": "检测报告用来定位，原文用来修改",
+        "heading": "如何根据查重报告修改标红段落",
         "paragraphs": [
           "支持平台自有及常见检测报告的内容定位。报告可使用入口支持的 PDF、HTML、ZIP 等原格式；论文原文使用 DOCX。只有一个检测分数时，无法判断具体应修改哪些内容，应提供可定位的报告或选择其他模式。"
         ],
         "items": [
           "保留原稿，核对报告中的段落是否对应当前文稿。",
           "对涉及引用的内容，补充真实来源与必要说明。",
-          "相同专业术语、数据和公式不应为了换词而改变含义。"
+          "例如，量表名称与来源相同时保留名称和出处。若整段沿用了原作者的解释，区分直接引用与自己的分析，再按引用规范整理。"
         ]
       },
       {
@@ -320,7 +328,7 @@ const coreFeaturePages = [
       "/features/similarity-check/",
       "/guides/material-comparison/"
     ],
-    "modifiedAt": "2026-11-04"
+    "modifiedAt": "2026-12-12"
   },
   {
     "slug": "/features/reduce-ai/",
@@ -364,7 +372,7 @@ const coreFeaturePages = [
           "清楚的学术表达需要具体的研究对象、方法、条件与证据。修改时可以补充实际完成的工作，减少无依据的概括，调整长句与重复转折；不能改变数据、引用或事实，只为获得一个不同的检测结果。"
         ],
         "items": [
-          "核对修改是否保留论点、术语与必要限定。",
+          "例如，原稿只有“结果显著提升”，先查实验记录。只有均值变化时，说明具体指标和比较条件，避免误写为统计显著。",
           "对含数据或引用的句子，检查前后是否对应。",
           "缺少研究事实时，应补充资料，再修改相关表达。"
         ]
@@ -376,8 +384,8 @@ const coreFeaturePages = [
         ],
         "links": [
           {
-            "label": "查看论文AI率检测",
-            "href": "/features/similarity-check/"
+            "label": "查看论文 AI 率检测与报告示例",
+            "href": "/features/ai-detection/"
           },
           {
             "label": "已有初稿如何自动完善",
@@ -405,15 +413,15 @@ const coreFeaturePages = [
       "/features/paper-revision/",
       "/features/similarity-check/"
     ],
-    "modifiedAt": "2026-11-04"
+    "modifiedAt": "2026-12-12"
   },
   {
     "slug": "/features/similarity-check/",
-    "title": "论文检测｜重复率检测与 AI 率检测报告",
-    "description": "PaperKnow 论文检测支持上传论文进行重复率与 AI 生成特征检测，提供结果概览、分段标注和可下载的检测报告。重复率限于本次实际取得的来源，AI 指标按实际分段标签统计。",
-    "h1": "一份论文，两种检测，清楚查看每项结果",
+    "title": "论文重复率检测与查重报告｜原文标注、来源对照与联合检测",
+    "description": "上传 DOCX 原文进行论文查重，查看分章节重复率、匹配片段及来源。需要同时检查 AI 表达特征时，可选择联合检测，分别查看和下载两份报告。检测范围以本次可访问的来源为准。",
+    "h1": "论文重复率检测，逐段对照标红内容与来源",
     "eyebrow": "论文检测 · 重复率与 AI 率",
-    "intro": "上传 DOCX 原文，核对正文后选择重复率检测或 AI 率检测。完成后查看报告编号、检测时间、结果统计和原文分段标记，报告保存到当前账户。",
+    "intro": "上传 DOCX 原文，核对正文后即可进行论文查重。想知道哪些语句与公开资料相似，查看重复率报告中的来源对照。选择联合检测，还能拿到一份独立的 AI 率报告。",
     "category": "detection",
     "ctaLabel": "进入论文检测",
     "sections": [
@@ -458,15 +466,17 @@ const coreFeaturePages = [
         "heading": "重复内容与来源逐段核对",
         "paragraphs": [
           "论文重复率检测提供重复率概览、章节统计与原文标注，帮助定位需要核对的内容。",
-          "报告提供论文原文与匹配来源的片段对照，方便逐段修改。结果基于本次纳入的比对资料，不保证覆盖全部文献，不替代学校或机构指定的检测报告；未发现匹配不代表不存在重复。已有对照材料时也可使用材料比对。"
+          "例如，文献综述中有一整句与来源相同，先检查是否需要引号和出处。若只匹配到量表名称或专业术语，优先核对名称和版本，避免改掉术语的含义。",
+          "检测结果仅涵盖本次可访问的来源，不保证覆盖全部文献。未发现匹配不能证明没有重复。学校或机构指定了检测平台时，请按其要求提交报告。"
         ]
       },
       {
         "heading": "AI 指标与置信分分开说明",
         "paragraphs": [
           "疑似 AI 片段字符占比，按被判为偏 AI 表达的分段字符数占有明确标签的检测字符数统计。它是分段标签覆盖指标，不是逐字、逐句的文字来源判定，也不是置信分的平均值。",
-          "报告展示各片段的位置、字符数、表达倾向和标签置信分。存在未完成或无法明确判定的片段时，不给出疑似片段占比；分段标签不能证明作者身份或实际生成过程。"
-        ]
+          "如果部分内容无法判定，报告会标明可用范围。已判定部分的占比不能推算为整篇比例。分段标签也不能证明作者身份。"
+        ],
+        "links": [{"label": "论文 AI 率检测的统计示例和逐句建议", "href": "/features/ai-detection/"}]
       },
       {
         "heading": "报告保存到当前账户",
@@ -499,13 +509,13 @@ const coreFeaturePages = [
       "/features/reduce-similarity/",
       "/features/ai-reading/"
     ],
-    "modifiedAt": "2026-11-04"
+    "modifiedAt": "2026-12-12"
   },
   {
     "slug": "/features/ppt/",
-    "title": "答辩 PPT 制作｜开题、毕业与可编辑 PPTX",
+    "title": "毕业答辩 PPT 制作｜论文转 PPT、开题汇报与可编辑 PPTX",
     "description": "PaperKnow 支持AI PPT、开题PPT和毕业答辩PPT制作。提交主题或实际材料后直接生成，提供网页预览、逐页编辑、内容与图示组织及可编辑PPTX导出。",
-    "h1": "答辩 PPT 制作：把研究材料整理为可编辑的汇报",
+    "h1": "用论文和研究资料制作毕业答辩 PPT",
     "eyebrow": "PPT 创作 · 三种汇报场景",
     "intro": "选择 AI PPT、开题 PPT 或毕业 PPT，填写主题或上传实际材料，选择适合的样式后直接生成。系统组织页面内容与视觉表达，生成后在网页预览、逐页编辑，并下载可编辑 PPTX。",
     "category": "ppt",
@@ -514,7 +524,8 @@ const coreFeaturePages = [
       {
         "heading": "选择汇报场景，提交主题或材料",
         "paragraphs": [
-          "AI PPT 适合按主题组织内容；开题 PPT 侧重问题、方法与研究安排；毕业 PPT 围绕实际完成的工作、结果和结论。提交时明确听众、时长和需要强调的内容。"
+          "AI PPT 适合按主题组织内容，开题 PPT 侧重研究问题、方法与安排。做毕业答辩 PPT 时，先准备已完成的工作、结果和结论，再说明听众、时长和汇报重点。",
+          "例如，汇报课堂反馈研究时，方法页可以放观察流程，结果页展示不同课次的数据，结论页说明哪些班级适用。预览时逐页核对样本数、图表单位和原文出处。"
         ]
       },
       {
@@ -559,7 +570,7 @@ const coreFeaturePages = [
       "/features/research-tools/",
       "/features/ai-writing/"
     ],
-    "modifiedAt": "2026-11-04"
+    "modifiedAt": "2026-12-12"
   },
   {
     "slug": "/features/format/",
@@ -649,7 +660,7 @@ const coreFeaturePages = [
   },
   {
     "slug": "/features/research-tools/",
-    "title": "AI 科研绘图与公式编辑｜描述生成图片、LaTeX 实时预览",
+    "title": "AI 科研绘图｜论文配图、流程图与数据图表示例",
     "description": "PaperKnow 科研工具支持AI科研绘图、基础图表与专业场景示意图，结合描述、数据和关键关系生成图片，提供默认预览与云端保存；公式编辑支持LaTeX模板、符号和实时预览。",
     "h1": "从研究想法到科研配图，直接描述即可开始",
     "eyebrow": "科研工具 · AI 绘图与公式",
@@ -675,6 +686,10 @@ const coreFeaturePages = [
           "选择公式模板和符号，编辑 LaTeX 并查看实时排版。根据需要导出 Word、SVG、PNG 或公式源码等当前提供的格式；核对符号、上下标与运算结构。"
         ],
         "links": [
+          {
+            "label": "在线公式编辑器与 LaTeX 转 Word 示例",
+            "href": "/features/formula-editor/"
+          },
           {
             "label": "查看科研绘图的准备步骤",
             "href": "/guides/research-charts/"
@@ -705,7 +720,7 @@ const coreFeaturePages = [
       "/features/ppt/",
       "/guides/research-ppt/"
     ],
-    "modifiedAt": "2026-11-04"
+    "modifiedAt": "2026-12-12"
   }
 ];
 
@@ -824,14 +839,15 @@ const coreGuidePages = [
       {
         "heading": "重复率检测：从原文回到来源",
         "paragraphs": [
-          "原文中有匹配的语句会标出，右侧显示对应来源与对照内容。没有发现匹配的部分，不用反复阅读空的说明。核对匹配片段是否属于引用、专业术语或需要调整的表达。"
+          "左侧显示标红的原文，右侧列出匹配来源和对应语句。遇到整句引用，先核对引号和参考文献编号。若只是术语相同，先确认上下文和含义。没有发现匹配的段落，右侧留空。"
         ]
       },
       {
         "heading": "AI率检测：查看段落分析与修改建议",
         "paragraphs": [
-          "按段落查看原文中的相关标记、右侧分析与句子修改建议。指标与结论属于相应方法下的判断，应结合实际写作过程与学校要求理解，不能仅凭一个分数确认作者身份。"
-        ]
+          "按段落查看右侧分析与逐句建议。联合检测会生成两份报告，左侧同一段话在两份报告中的标记可能不同。重复率关注与来源的重合，AI 率描述文字特征。请结合实际写作过程理解结果。"
+        ],
+        "links": [{"label": "如何计算疑似 AI 片段占比", "href": "/features/ai-detection/"}]
       },
       {
         "heading": "修改后再按要求核对",
@@ -869,7 +885,7 @@ const coreGuidePages = [
       "/features/reduce-similarity/",
       "/features/ai-reading/"
     ],
-    "modifiedAt": "2026-11-04"
+    "modifiedAt": "2026-12-12"
   },
   {
     "slug": "/guides/docx-format/",
@@ -1045,5 +1061,5 @@ const coreGuidePages = [
   }
 ];
 
-export const featurePages=[...coreFeaturePages,...keywordFeaturePages];
+export const featurePages=[...coreFeaturePages,...keywordFeaturePages,...studyPages,...methodPages];
 export const guidePages=[...coreGuidePages,...keywordGuidePages];

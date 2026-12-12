@@ -25,13 +25,31 @@ test('Baidu ownership verification serves the unmodified official file publicly 
   assert.equal(head.status,200);
   assert.equal(await head.text(),'');
 });
-const expectedModifiedAt=slug=>slug==='/guides/docx-format/'?'2026-10-29':slug==='/terms/'?'2026-11-14':'2026-11-04';
+const pageUpdateDates=new Map([
+  ...['/','/features/','/guides/','/guides/material-comparison/',
+    ...['ai-writing','ai-reading','similarity-check','ppt','research-tools','reduce-ai','reduce-similarity',
+      'ai-detection','pdf-translation','citation-format','questionnaire','data-analysis','formula-editor'
+    ].map(name=>'/features/'+name+'/')].map(slug=>[slug,'2026-12-12']),
+  ['/guides/docx-format/','2026-10-29'],
+  ['/terms/','2026-11-14'],
+]);
+const expectedModifiedAt=slug=>pageUpdateDates.get(slug)??'2026-11-04';
 const features={
   'ai-writing':'writing','ai-reading':'literature','reduce-similarity':'reduce',
   'reduce-ai':'aigc','similarity-check':'detection','ppt':'ppt',
   'format':'format','research-tools':'research',
   'undergraduate-thesis':'writing','masters-thesis':'writing','proposal':'writing',
   'literature-review':'writing','journal-writing':'writing','paper-revision':'writing',
+  'ai-detection':'detection','pdf-translation':'literature','citation-format':'literature',
+  'questionnaire':'writing','data-analysis':'writing','formula-editor':'research',
+};
+const topicRoutes={
+ 'ai-detection':['论文AI率检测','category/detection?view=ai','similarity-check'],
+ 'pdf-translation':['PDF论文翻译','category/literature?view=library','ai-reading'],
+ 'citation-format':['参考文献格式转换','category/literature?view=search','ai-reading'],
+ 'questionnaire':['AI问卷生成','tool/questionnaire','ai-writing'],
+ 'data-analysis':['论文数据分析','tool/analysis','ai-writing'],
+ 'formula-editor':['在线公式编辑器','category/research?mode=formula','research-tools'],
 };
 const guides=['paper-outline','material-comparison','docx-format','research-ppt','research-charts','ai-writing-vs-ghostwriting','paper-writing-cost'];
 const directTools={'ai-writing':'writing','undergraduate-thesis':'writing','masters-thesis':'writing','proposal':'proposal','literature-review':'summary','journal-writing':'article','paper-revision':'writing'};
@@ -133,7 +151,7 @@ test('homepage metadata describes shipped research workflows and keeps its own m
   for(const capability of ['10 类','PDF','翻译','报告定向优化','论文检测','PPT','DOCX','云端管理','科研绘图','公式'])assert.ok(description.includes(capability),capability);
   assert.doesNotMatch(description,/待接入|尚未开放|在线 AI 与检索能力以实际开放状态为准/);
   const data=JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'];
-  assert.equal(data.find(node=>node['@type']==='WebPage').dateModified,'2026-11-04');
+  assert.equal(data.find(node=>node['@type']==='WebPage').dateModified,expectedModifiedAt('/'));
   assert.match(data.find(node=>node['@type']==='WebApplication').description,/毕业论文五步确认与分章生成/);
   assert.equal(pages.get('/privacy/').document.querySelector('.public-updated').textContent.includes(expectedModifiedAt('/privacy/')),true);
   assert.equal(pages.get('/terms/').document.querySelector('.public-updated').textContent.includes(expectedModifiedAt('/terms/')),true);
@@ -153,7 +171,8 @@ test('all feature pages connect to the correct existing tool and useful public d
   for(const [name,category] of Object.entries(features)){
     const slug=`/features/${name}/`,{document}=pages.get(slug);
     const links=[...document.querySelectorAll('a[href]')].map(link=>link.getAttribute('href'));
-    assert.ok(links.includes(directTools[name]?`/workspace.html#tool/${directTools[name]}`:`/workspace.html#category/${category}`),`correct tool destination: ${slug}`);
+    const route=topicRoutes[name]?.[1]??(directTools[name]?'tool/'+directTools[name]:'category/'+category);
+    assert.equal(document.querySelector('.public-actions a').getAttribute('href'),'/workspace.html#'+route,slug);
     assert.ok(links.includes('/status/'),`current scope is discoverable: ${slug}`);
     assert.ok(links.includes('/privacy/'),`data policy is discoverable: ${slug}`);
     assert.ok(links.some(link=>link.startsWith('/guides/')),`next-step guide: ${slug}`);
@@ -169,6 +188,60 @@ test('all feature pages connect to the correct existing tool and useful public d
     }
   }
   assert.deepEqual([...reachable].sort(),[...pages.keys()].sort(),'no published page should be sitemap-only');
+});
+
+test('new search topics have accessible examples and relevant inbound links in plain HTML',async()=>{
+ for(const [name,[term,route,parent]] of Object.entries(topicRoutes)){
+   const slug='/features/'+name+'/';
+   const {document}=pages.get(slug);
+   for(const text of [document.title,document.querySelector('h1').textContent])assert.ok(text.replace(/\s/g,'').includes(term),text);
+   assert.ok(document.querySelectorAll('.public-article section[id^="section-"]').length>=4,slug);
+   assert.ok(document.querySelectorAll('.public-article tbody tr').length>=2,slug);
+   assert.ok(document.querySelectorAll('.public-faq details').length>=2,slug);
+   for(const source of ['/features/','/features/'+parent+'/']){
+     assert.ok(pages.get(source).document.querySelector('main a[href="'+slug+'"]'),source+' -> '+slug);
+   }
+   assert.equal(document.querySelector('.public-actions a').getAttribute('href'),'/workspace.html#'+route);
+   const response=await get(slug.slice(0,-1)+'?ref=organic');
+   assert.equal(response.status,308);assert.equal(response.headers.get('location'),slug+'?ref=organic');
+ }
+ const example=await get('/samples/reading-time.csv');
+ assert.equal(example.status,200);
+ assert.deepEqual((await example.text()).trim().split(/\r?\n/).slice(1),['A,20','B,30','C,40','D,NA']);
+});
+
+test('Google ownership meta stays in the public homepage head across builds and is not copied into feature pages',async()=>{
+ const selector='meta[name="google-site-verification"]';
+ const {document}=pages.get('/');
+ assert.equal(document.head.querySelectorAll(selector).length,1);
+ const tag=document.head.querySelector(selector);
+ assert.match(tag.content,/^[A-Za-z0-9_-]{43}$/);
+ const home=await get('/');
+ assert.equal(home.status,200);
+ assert.ok((await home.text()).includes('name="google-site-verification" content="'+tag.content+'"'));
+ for(const [slug,entry] of pages)if(slug!=='/')assert.equal(entry.document.querySelector(selector),null,slug);
+});
+
+test('Google and Baidu get the same indexable content, structured dates and breadcrumb destinations',async()=>{
+ for(const [slug,{document}] of pages){
+  const graph=JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'];
+  const page=graph.find(n=>n['@type']==='WebPage');
+  assert.equal(page.dateModified,expectedModifiedAt(slug));
+  if(slug!=='/'){
+   const crumbs=graph.find(n=>n['@id']===page.breadcrumb['@id']);
+   assert.equal(crumbs.itemListElement.at(-1).item,page.url);
+   for(const c of crumbs.itemListElement)assert.ok(pages.has(new URL(c.item).pathname));
+  }
+  const rendered=[];
+  for(const agent of ['Googlebot','Baiduspider']){
+   const response=await fetch(base+slug,{headers:{'User-Agent':agent},redirect:'manual'});
+   assert.equal(response.status,200,slug);
+   assert.doesNotMatch(response.headers.get('x-robots-tag')??'',/noindex/i);
+   rendered.push(await response.text());
+  }
+  assert.equal(rendered[0],rendered[1],slug);
+  assert.ok(rendered[0].includes('<title>'+document.title+'</title>'),slug);
+ }
 });
 
 test('sitemap lists only real canonical public pages and records actual publication dates',async()=>{
@@ -360,7 +433,8 @@ test('editorial links resolve to published content and every table-of-contents e
    const value=link.getAttribute('href'),url=new URL(value,origin+slug);
    if(url.origin!==origin)continue;
    if(url.pathname==='/workspace.html'){
-    assert.match(url.hash,/^#(?:tool\/(?:writing|proposal|summary|article)|category\/[a-z-]+|membership|home)$/);
+    if(!Object.values(topicRoutes).some(([,route])=>url.hash==='#'+route))
+     assert.match(url.hash,/^#(?:tool\/(?:writing|proposal|summary|article)|category\/[a-z-]+|membership|home)$/);
    }else if(value.startsWith('#')){
     assert.ok(document.getElementById(url.hash.slice(1)),`${slug}${value}`);
    }else if(!url.pathname.startsWith('/samples/')){

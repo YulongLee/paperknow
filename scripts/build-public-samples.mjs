@@ -16,6 +16,7 @@ export async function buildPublicSamples(outDir){
  const chart={...exampleChart(),title:'自制示例数据：方案 A 与方案 B',width:1200,height:750,fontSize:16};
  const outline='PaperKnow 论文大纲结构示例\n\n说明：以下为自制结构示例，不是 AI 生成的论文正文，不包含真实研究结果。请依据自己的研究问题与材料调整。\n\n题目：课堂反馈方式的研究设计\n一、研究背景与研究问题\n  1.1 问题来源与研究意义\n  1.2 核心问题、对象和范围\n二、文献与概念\n  2.1 有依据的研究进展\n  2.2 概念界定与研究线索\n三、研究方法与材料\n  3.1 研究对象与材料来源\n  3.2 数据收集与分析计划\n四、研究结果与讨论\n  4.1 仅在完成研究后填写实际结果\n  4.2 对结果的解释、限制与其他可能性\n五、结论与后续工作\n参考文献：逐条核对真实来源后填写。\n';
  await Promise.all([
+  writeFile(resolve(directory,'reading-time.csv'),'\uFEFF记录编号,阅读时长（分钟）\nA,20\nB,30\nC,40\nD,NA\n'),
   writeFile(resolve(directory,'paper-outline.txt'),outline),
   writeFile(resolve(directory,'comparison-paper.txt'),paper),
   writeFile(resolve(directory,'comparison-reference.txt'),reference),
