@@ -8,7 +8,7 @@ import {buildPublicSamples} from './build-public-samples.mjs';
 const projectRoot=fileURLToPath(new URL('../',import.meta.url));
 export const siteURL='https://paperknow.cn';
 export const updatedAt='2026-11-04';
-export const homeModifiedAt='2026-12-12';
+export const homeModifiedAt='2026-12-14';
 const siteName='PaperKnow科研助手';
 const operator='oneshowailab-paperknow';
 const email='contact@oneshowailab.com';
@@ -107,7 +107,9 @@ function renderPage(page,pages,header){
 
 export async function buildPublicSite({outDir=resolve(projectRoot,'dist')}={}){
  const original=await readFile(resolve(projectRoot,'dist/index.html'),'utf8');
- const header=original.match(/<header class="header product-header">[\s\S]*?<\/header>/)?.[0];
+ // Feature and guide pages share the category links but use their own flat navigation.
+ const header=original.match(/<header class="header product-header">[\s\S]*?<\/header>/)?.[0]
+  .replace(/<!-- landing-only -->[\s\S]*?<!-- \/landing-only -->\s*\n/g,'');
  if(!header)throw new Error('Homepage header missing');
  const publicHeader=header.replace('class="nav-active" href="/" aria-current="page"','href="/"').replace('href="#download"','href="/#download"').replace('href="#plans"','href="/#plans"').replace(/\sdata-service-start(?:="[^"]*"|='[^']*')?/g,'');
  const pages=[

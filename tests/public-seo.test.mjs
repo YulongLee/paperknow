@@ -26,7 +26,8 @@ test('Baidu ownership verification serves the unmodified official file publicly 
   assert.equal(await head.text(),'');
 });
 const pageUpdateDates=new Map([
-  ...['/','/features/','/guides/','/guides/material-comparison/',
+  ['/','2026-12-14'],
+  ...['/features/','/guides/','/guides/material-comparison/',
     ...['ai-writing','ai-reading','similarity-check','ppt','research-tools','reduce-ai','reduce-similarity',
       'ai-detection','pdf-translation','citation-format','questionnaire','data-analysis','formula-editor'
     ].map(name=>'/features/'+name+'/')].map(slug=>[slug,'2026-12-12']),
@@ -106,6 +107,8 @@ test('every public page exposes its own readable title, description, H1 and cano
   for(const [slug,{html,document}] of pages){
     assert.equal(document.documentElement.lang,'zh-CN',slug);
     assert.equal(document.querySelectorAll('#header-start').length,1,`header CTA survives public rendering: ${slug}`);
+    assert.equal(document.querySelectorAll('#main-nav .tools-menu, #main-nav a[href="#capabilities"]').length,slug==='/'?2:0,`homepage-only controls on ${slug}`);
+    assert.equal(document.querySelectorAll('#main-nav a[data-research-category]').length,8,`direct tool navigation on ${slug}`);
     assert.doesNotMatch(html,/id="header-start"=/,`service-only attributes are removed as a whole: ${slug}`);
     const title=document.title.trim(),description=meta(document,'description')?.trim();
     assert.ok(title.includes('PaperKnow'),slug);

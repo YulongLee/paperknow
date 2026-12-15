@@ -46,41 +46,67 @@ test('homepage dependencies and media are local files shipped with the site',asy
  }
 });
 
-test('responsive homepage artwork is shipped locally within a bounded image budget and loads by priority',async t=>{
- const document=documentFor(t),hero=document.querySelector('.hp-hero-art img');
- const supporting=[...document.querySelectorAll('.hp-section-art img,.hp-closing-art img')];
- assert.ok(hero,'the main illustration is present in initial HTML');
- assert.equal(supporting.length,2,'supporting artwork has two distinct page placements');
- assert.equal(hero.getAttribute('fetchpriority'),'high','the visible hero image is prioritized');
- assert.notEqual(hero.getAttribute('loading'),'lazy','the hero is not delayed until lazy loading');
+test('the study demo is readable without JS and fits the homepage asset budget',async t=>{
+ const doc=documentFor(t),study=doc.querySelector('.study');
+ assert.match(study.querySelector('figure').getAttribute('aria-label'),/模拟数据/);
+ assert.match(study.querySelector('.study-foot').textContent,/模拟数据/);
+ assert.equal(study.querySelector('[role="tablist"]').hidden,true);
+ assert.equal(study.querySelectorAll('[role="tabpanel"]:not([hidden])').length,1);
+ assert.match(study.querySelector('#study-outline').textContent,/研究设计/);
+ for(const platform of ['macos','windows']){
+  assert.ok(doc.querySelector('.hero .desktop-shortcuts a[href="#download-'+platform+'"]'));
+  assert.equal(doc.getElementById('download-'+platform).dataset.desktopCard,platform);
+ }
  const paths=new Set();
- for(const image of [hero,...supporting]){
-  assert.equal(image.getAttribute('alt'),'','decorative artwork does not replace readable page content');
-  assert.equal(image.closest('picture')?.getAttribute('aria-hidden'),'true');
-  assert.ok(image.width>0&&image.height>0,'artwork reserves its aspect ratio before loading');
-  assert.equal(image.getAttribute('decoding'),'async');
-  assert.ok(image.getAttribute('sizes')?.trim(),'responsive candidates have a layout size hint');
-  paths.add(image.getAttribute('src'));
-  const candidates=image.getAttribute('srcset')?.split(',').map(value=>value.trim());
-  assert.ok(candidates?.length>=2,'small screens can choose a smaller asset');
-  for(const candidate of candidates){
-   const [path,width,...extra]=candidate.split(/\s+/);
-   assert.equal(extra.length,0,'each source candidate has one width descriptor');
-   assert.match(width,/^[1-9]\d*w$/);
-   paths.add(path);
+ for(const el of doc.querySelectorAll('img[src],link[rel="icon"],link[rel="stylesheet"],link[as="font"]')){
+  const path=el.getAttribute('href')||el.getAttribute('src');
+  paths.add(path);
+  if(el.rel!=='stylesheet')continue;
+  const css=await readFile(new URL('../dist'+path,import.meta.url),'utf8');
+  for(const [,asset] of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)){
+   if(!asset.startsWith('data:'))paths.add(asset);
   }
  }
- for(const image of supporting)assert.equal(image.getAttribute('loading'),'lazy','below-fold art is not eagerly downloaded');
- let total=0;
+ let size=0;
  for(const path of paths){
-  assert.match(path,/^\/brand\/homepage\/[a-z0-9-]+\.webp$/,'artwork is a versioned local WebP asset');
-  const bytes=await readFile(new URL('../dist'+path,import.meta.url));
-  assert.equal(bytes.toString('ascii',0,4),'RIFF');
-  assert.equal(bytes.toString('ascii',8,12),'WEBP');
-  assert.ok(bytes.length<=120*1024,`individual artwork should stay lightweight: ${path}`);
-  total+=bytes.length;
+  assert.match(path,/^\/(?!\/)/);
+  size+=(await stat(new URL('../dist'+path,import.meta.url))).size;
  }
- assert.ok(total<=350*1024,'all responsive artwork variants combined stay under the delivery budget');
+ assert.ok(size<=350*1024,'homepage styles, images and fonts stay within 350 KiB');
+});
+
+test('study tabs change local examples by mouse and keyboard without sending any requests',async t=>{
+ const {doc,w,calls,ready}=runtimeHome(t,publishedHomePricing());await ready();
+ const initial=calls.length,tabs=[...doc.querySelectorAll('.study-tabs [role="tab"]')];
+ assert.equal(tabs.length,3);
+ assert.equal(doc.querySelector('.study-tabs').hidden,false);
+ function check(selected){
+  for(const tab of tabs){
+   const panel=doc.getElementById(tab.getAttribute('aria-controls'));
+   assert.equal(panel.getAttribute('aria-labelledby'),tab.id);
+   assert.equal(panel.hidden,tab!==selected);
+   assert.equal(tab.tabIndex,tab===selected?0:-1);
+   assert.equal(tab.getAttribute('aria-selected'),String(tab===selected));
+  }
+ }
+ check(tabs[0]);tabs[1].click();check(tabs[1]);tabs[1].focus();
+ for(const [key,index] of [['ArrowRight',2],['ArrowRight',0],['ArrowLeft',2],['Home',0],['End',2]]){
+  doc.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}));
+  assert.equal(doc.activeElement,tabs[index]);check(tabs[index]);
+ }
+ assert.equal(calls.length,initial);
+});
+
+test('the tools menu closes on Escape and outside clicks without changing the selected category',async t=>{
+ const {doc,w,ready}=runtimeHome(t,publishedHomePricing());await ready();
+ const menu=doc.querySelector('.tools-menu'),summary=menu.querySelector('summary');
+ summary.click();assert.equal(menu.open,true);
+ menu.querySelector('a').focus();
+ doc.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ assert.equal(menu.open,false);
+ assert.equal(doc.activeElement,summary);
+ summary.click();assert.equal(menu.open,true);
+ doc.querySelector('h1').click();assert.equal(menu.open,false);
 });
 
 test('every homepage capability keeps the corresponding workspace and public explanation reachable',t=>{

@@ -294,6 +294,23 @@ test('desktop downloads reject untrusted paths and malformed release metadata wi
  assert.match(safe.querySelector('[data-desktop-card="windows"] [data-desktop-meta]').textContent,/<img/);
 });
 
+test('visitors can explicitly pause and resume a visible desktop demo',async t=>{
+ const clock=carouselEnvironment(),d=await page(t,null,clock.prepare);
+ clock.enter();
+ const control=d.querySelector('#preview-rotation');
+ assert.equal(control.hidden,false);
+ assert.equal(clock.pending,1);
+ control.click();
+ assert.equal(clock.pending,0);
+ assert.equal(control.textContent,'继续轮播');
+ assert.ok(control.hasAttribute('data-paused'));
+ clock.enter(0);clock.enter();
+ assert.equal(clock.pending,0);
+ control.click();
+ assert.equal(control.textContent,'暂停轮播');
+ assert.equal(clock.pending,1);
+});
+
 test('capability carousel advances in view, wraps after the last capability, and leaves keyboard focus alone',async t=>{
  const clock=carouselEnvironment(),d=await page(t,null,clock.prepare);
  const selected=()=>d.querySelector('[data-feature-tab][aria-selected="true"]').dataset.featureTab;

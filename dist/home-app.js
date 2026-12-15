@@ -156,6 +156,30 @@ async function loadServiceState(){
   (async()=>{const response=await fetch('/api/capabilities',{credentials:'same-origin',cache:'no-store',signal:controller.signal});if(response.ok)serviceCapabilities=await response.json();})()
  ]);}finally{clearTimeout(timeout);}
 }
+// All three examples use the same illustrative data, without submitting a task.
+const studySwitcher=$('.study-tabs');
+if(studySwitcher){
+ const tabs=Array.from(studySwitcher.querySelectorAll('[role="tab"]'));
+ const activate=(selected)=>{
+  for(const tab of tabs){
+   const active=tab===selected;
+   tab.setAttribute('aria-selected',String(active));
+   tab.tabIndex=active?0:-1;
+   document.getElementById(tab.getAttribute('aria-controls')).hidden=!active;
+  }
+ };
+ tabs.forEach((tab,index)=>{
+  tab.addEventListener('click',()=>activate(tab));
+  tab.addEventListener('keydown',event=>{
+   const target={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
+   if(!Number.isInteger(target))return;
+   event.preventDefault();
+   activate(tabs[target]);
+   tabs[target].focus();
+  });
+ });
+ studySwitcher.hidden=false;
+}
 // Keep all capabilities visible, with one focused preview and direct workspace links.
 const featureTabs=Array.from(document.querySelectorAll('[data-feature-tab]'));
 const featurePanels=Array.from(document.querySelectorAll('[data-feature-panel]'));
@@ -165,6 +189,11 @@ const featureCompact=window.matchMedia('(max-width: 1000px)');
 let featureAutoplay=!featureMotion.matches,featureInView=false,featureKeyboardInput=true;
 let featureTimer=null;
 const featureDelay=5000;
+const rotationControl=$('#preview-rotation');
+rotationControl?.addEventListener('click',()=>{
+ featureAutoplay=!featureAutoplay;
+ syncFeatureRotation();
+});
 function selectFeature(key,moveFocus=false){
  const selected=featureTabs.find(tab=>tab.dataset.featureTab===key);
  if(!selected||!featurePanels.some(panel=>panel.dataset.featurePanel===key))return;
@@ -185,6 +214,12 @@ function selectFeature(key,moveFocus=false){
 }
 function syncFeatureRotation(){
  clearTimeout(featureTimer);featureTimer=null;
+ if(rotationControl){
+  rotationControl.hidden=featureCompact.matches||featureMotion.matches;
+  rotationControl.toggleAttribute('data-paused',!featureAutoplay);
+  const action=featureAutoplay?'暂停轮播':'继续轮播';
+  if(rotationControl.textContent!==action)rotationControl.textContent=action;
+ }
  // A mouse click leaves focus on a tab; that must not stop autoplay forever.
  // Keep keyboard navigation and focused actions inside a preview uninterrupted.
  const focused=featureSection.contains(document.activeElement)&&(featureKeyboardInput||featurePanels.some(panel=>panel.contains(document.activeElement)));
@@ -216,7 +251,7 @@ document.addEventListener('keydown',event=>{
  featureKeyboardInput=true;
  if(featureSection.contains(document.activeElement))syncFeatureRotation();
 },true);
-featureSection.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'){featureAutoplay=false;syncFeatureRotation();}});
+featureSection.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'&&!rotationControl?.contains(event.target)){featureAutoplay=false;syncFeatureRotation();}});
 featureSection.addEventListener('focusin',syncFeatureRotation);
 featureSection.addEventListener('focusout',()=>queueMicrotask(syncFeatureRotation));
 document.addEventListener('visibilitychange',syncFeatureRotation);
@@ -228,6 +263,22 @@ if('IntersectionObserver' in window){
  new IntersectionObserver(entries=>{featureInView=entries[0].isIntersecting&&entries[0].intersectionRatio>=.25;syncFeatureRotation();},{threshold:.25}).observe($('#feature-panels'));
 }else{featureInView=true;syncFeatureRotation();}
 const mainNav=$('#main-nav');
+const toolsMenu=mainNav.querySelector('.tools-menu');
+document.addEventListener('click',event=>{
+ if(toolsMenu?.open&&(!toolsMenu.contains(event.target)||event.target.closest('a')))toolsMenu.open=false;
+});
+toolsMenu?.addEventListener('focusout',event=>{
+ if(event.relatedTarget&&!toolsMenu.contains(event.relatedTarget))toolsMenu.open=false;
+});
+const phoneNavigation=window.matchMedia('(max-width: 700px)');
+const utilities=$('.header-utilities');
+const accountActions=$('.header-account-actions');
+function placeNavigationUtilities(){
+ if(phoneNavigation.matches)mainNav.append(utilities);
+ else accountActions.before(utilities);
+}
+placeNavigationUtilities();
+phoneNavigation.addEventListener('change',()=>{closeMenus();placeNavigationUtilities();});
 let navigationTarget=null;
 function currentNavigationLink(){return mainNav.querySelector('a[aria-current="page"],a.nav-active')||mainNav.querySelector('a');}
 function positionNavigationLine(link){
@@ -251,15 +302,27 @@ function syncHeaderScroll(){productHeader.classList.toggle('is-scrolled',window.
 window.addEventListener('scroll',syncHeaderScroll,{passive:true});
 restoreNavigationLine();syncHeaderScroll();
 function closeMenus(restoreFocus=false){
+ if(toolsMenu)toolsMenu.open=false;
  const open=$('#main-nav').classList.contains('mobile-open');
  $('#main-nav').classList.remove('mobile-open');
  $('#mobile-menu').setAttribute('aria-expanded','false');
  $('#mobile-menu').setAttribute('aria-label','打开菜单');
  if(open&&restoreFocus)$('#mobile-menu').focus();
 }
-$('#mobile-menu').addEventListener('click',()=>{const open=$('#main-nav').classList.toggle('mobile-open');$('#mobile-menu').setAttribute('aria-expanded',String(open));$('#mobile-menu').setAttribute('aria-label',open?'收起菜单':'打开菜单');});
+$('#mobile-menu').addEventListener('click',event=>{
+ const open=mainNav.classList.toggle('mobile-open');
+ event.currentTarget.setAttribute('aria-expanded',String(open));
+ event.currentTarget.setAttribute('aria-label',open?'收起菜单':'打开菜单');
+ if(open&&event.detail===0)mainNav.querySelector('a')?.focus();
+});
 document.addEventListener('click',e=>{if(e.target.closest('.product-header a'))closeMenus();else if(!e.target.closest('.product-header'))closeMenus();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus(true);});
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return;
+ if(toolsMenu?.open){
+  toolsMenu.open=false;
+  toolsMenu.querySelector('summary').focus();
+ }else closeMenus(true);
+});
 // Preserve old saved-draft and tool URLs while routing them to the unified workspace.
 const params=new URLSearchParams(location.search);const legacy=params.get('tool'),draft=params.get('draft');const ids=['writing','topic','proposal','summary','course','review','rewrite','reduce','aigc','reading','search','translation','ppt','format','journal','resume','research'];if(draft&&/^\d+$/.test(draft))location.replace('/workspace.html#draft/'+encodeURIComponent(draft));else if(legacy==='check')location.replace('/workspace.html#category/detection');else if(ids.includes(legacy))location.replace('/workspace.html#tool/'+legacy);
 if(location.hash==='#writing')location.replace('/workspace.html#category/writing');
