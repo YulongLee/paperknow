@@ -6,8 +6,8 @@
 - [AI 论文与科研工具｜文献研读、写作、检测与排版](https://paperknow.cn/features/): 在 PaperKnow 查找文献研读与翻译、参考文献格式转换、问卷设计、数据分析、AI 写作、论文检测、修改排版、答辩 PPT 和科研绘图工具。
 - [AI论文写作与毕业论文初稿生成｜提纲、分章写作和 Word 导出](https://paperknow.cn/features/ai-writing/): 准备写毕业论文时，可以在 PaperKnow 用题目、文献和研究记录生成提纲与初稿，下载可编辑 DOCX。已有初稿也可上传，补充资料后检查和编排终稿。本页以课堂反馈研究演示材料如何写进章节。
 - [AI 读文献｜文献检索、PDF 论文问答与原文定位](https://paperknow.cn/features/ai-reading/): 检索论文或上传 PDF，在 PaperKnow 阅读原文、提问、总结方法和结论，点击回答依据返回对应段落。英文文献可对照译文阅读，选中题录后可批量导出参考文献。
-- [论文降重｜检测报告定向修改、段落处理与Word导出](https://paperknow.cn/features/reduce-similarity/): PaperKnow 论文降重支持检测报告与DOCX原文定向修改、粘贴段落处理，以及整篇AIGC与重复率双降。保留原意、数据与引用，核对修改后正文并下载DOCX。
-- [论文降AI率｜报告定向修改、段落优化与整篇双降](https://paperknow.cn/features/reduce-ai/): PaperKnow 论文降AI率支持检测报告与DOCX原文处理、粘贴段落优化，以及整篇AIGC与重复率双降。保留研究事实、数据与引用，提供修改前后正文核对及DOCX下载。
+- [论文降重｜检测报告定向修改、段落处理与Word导出](https://paperknow.cn/features/reduce-similarity/): 用查重报告和对应的 DOCX 原文定位标红段落，或粘贴文字修改、整篇双降。通过阅读日志的论文降重示例，了解怎样保留方法出处、写清自己的研究步骤，并下载 DOCX 核对。
+- [论文降AI率｜报告定向修改、段落优化与整篇双降](https://paperknow.cn/features/reduce-ai/): 论文降AI率时，怎样判断报告标记的段落是否需要修改？用作业反馈时长的例子对照原句、研究记录和修改稿。可按报告定位、粘贴段落或整篇双降，核对后下载 DOCX。
 - [论文重复率检测与查重报告｜原文标注、来源对照与联合检测](https://paperknow.cn/features/similarity-check/): 上传 DOCX 原文进行论文查重，查看分章节重复率、匹配片段及来源。需要同时检查 AI 表达特征时，可选择联合检测，分别查看和下载两份报告。检测范围以本次可访问的来源为准。
 - [毕业答辩 PPT 制作｜论文转 PPT、开题汇报与可编辑 PPTX](https://paperknow.cn/features/ppt/): PaperKnow 支持AI PPT、开题PPT和毕业答辩PPT制作。提交主题或实际材料后直接生成，提供网页预览、逐页编辑、内容与图示组织及可编辑PPTX导出。
 - [论文格式自动排版｜上传模板与原文，生成Word副本](https://paperknow.cn/features/format/): PaperKnow 论文格式自动排版采用上传模板、上传原文、AI排版三步流程。支持论文、期刊文章等DOCX文稿，读取可识别的模板样式并复查，保留原件，下载可编辑Word副本。
