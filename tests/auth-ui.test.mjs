@@ -7,8 +7,8 @@ import { createAuthPage, safeNext } from '../dist/auth.mjs';
 const html = await readFile(new URL('../dist/auth.html', import.meta.url), 'utf8');
 const available = { password: true, emailCode: true, phoneCode: true, registration: { email: true, phone: true }, codeLength: 6, retryAfter: 60 };
 async function settle(check) { for (let i = 0; i < 60; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error('UI did not settle'); }
-async function page(t, { query = '', options = available, handle, requestTimeoutMs, currentUser } = {}) {
-  const dom = new JSDOM(html, { url: 'https://paperknow.cn/auth.html' + query });
+async function page(t, { origin = 'https://paperknow.cn', query = '', options = available, handle, requestTimeoutMs, currentUser } = {}) {
+  const dom = new JSDOM(html, { url: origin + '/auth.html' + query });
   const win = dom.window;
   const calls = [], navigations = [];
   win.fetch = async (url, init = {}) => {
@@ -187,4 +187,74 @@ test('admin destination resumes after verified code login, even when an unverifi
   ui.fill('#auth-code', '123456'); ui.submit();
   await settle(() => ui.navigations.length === 1);
   assert.equal(ui.navigations[0], '/admin.html');
+});
+
+const adminOrigin = 'https://admin.paperknow.cn';
+
+test('the admin host presents only sign-in and recovery, with public links pointing at the main site', async t => {
+  const ui = await page(t, { origin: adminOrigin, query: '?mode=register&next=%2Fworkspace.html' });
+  assert.equal(ui.$('h1').textContent, '管理员登录');
+  assert.equal(ui.$('.auth-story, .guest-link'), null);
+  assert.equal(ui.$('.account-switch').hidden, true);
+  assert.equal(ui.$('.home-link').href, 'https://paperknow.cn/');
+  assert.equal(ui.$('.auth-footer a').href, 'https://paperknow.cn/privacy/');
+  ui.click('#switch-mode');
+  assert.equal(ui.$('#name-field').hidden, true);
+  ui.fill('#auth-address', 'owner@example.com');
+  ui.fill('#auth-password', 'A-valid-password!');
+  ui.submit();
+  await settle(() => ui.navigations.length);
+  assert.equal(ui.calls.at(-1).url, '/api/auth/login');
+  assert.deepEqual(ui.navigations, ['/']);
+  const main = await page(t, { query: '?mode=register' });
+  assert.equal(main.$('#auth-title').textContent, '创建你的账户');
+  assert.equal(main.$('.account-switch').hidden, false);
+  assert.ok(main.$('.guest-link'));
+});
+
+test('admin login keeps only a recognized section and never follows an external destination', async t => {
+  for (const [query, destination] of [
+    ['?mode=login&next=%2Fadmin.html#payments', '/#payments'],
+    ['?next=%2Fadmin.html%23credit-codes', '/#credit-codes'],
+    ['?next=%2F%23monitoring', '/#monitoring'],
+    ['?next=https://evil.invalid/#unknown', '/'],
+    ['?next=%2F%2Fevil.invalid%23payments', '/'],
+    ['?next=%2Fadmin.html#users?redirect=https://evil.invalid/', '/']
+  ]) {
+    const ui = await page(t, {origin: adminOrigin, query, currentUser: {id:'owner', role:'admin'}});
+    assert.deepEqual(ui.navigations, [destination], query);
+  }
+});
+
+test('verify=1 on the admin host allows another account to sign in with a phone code', async t => {
+  const ui = await page(t, {origin: adminOrigin, query: '?method=code&channel=phone&verify=1&next=%2Fadmin.html#orders', currentUser:{id:'reader',role:'user'}});
+  assert.deepEqual(ui.navigations, []);
+  ui.fill('#auth-address', '13800138000');
+  ui.click('#send-code');
+  await settle(() => ui.$('#auth-status').textContent.includes('已发送'));
+  assert.deepEqual(ui.calls.at(-1).data, {channel:'phone',address:'13800138000',purpose:'login'});
+  ui.fill('#auth-code', '123456'); ui.submit();
+  await settle(() => ui.navigations.length);
+  assert.equal(ui.calls.at(-1).url, '/api/auth/code/login');
+  assert.deepEqual(ui.navigations, ['/#orders']);
+});
+
+test('resetting an admin password allows returning to login without losing the section', async t => {
+  const ui = await page(t, {origin: adminOrigin, query: '?next=%2Fadmin.html#settings'});
+  ui.click('#forgot-password');
+  assert.equal(ui.$('.account-switch').hidden, false);
+  assert.equal(ui.win.location.hash, '#settings');
+  ui.click('#switch-mode');
+  assert.equal(ui.$('h1').textContent, '管理员登录');
+  ui.click('#forgot-password');
+  ui.fill('#auth-address', 'owner@example.com');
+  ui.click('#send-code');
+  await settle(() => ui.$('#auth-status').textContent.includes('已发送'));
+  assert.equal(ui.calls.at(-1).data.purpose, 'reset');
+  ui.fill('#auth-code', '123456'); ui.fill('#auth-password', 'A-valid-password!'); ui.submit();
+  await settle(() => ui.$('#auth-status').textContent.includes('已更新'));
+  assert.equal(ui.calls.at(-1).url, '/api/auth/password/reset');
+  assert.equal(ui.$('.account-switch').hidden, true);
+  assert.equal(ui.win.location.hash, '#settings');
+  assert.deepEqual(ui.navigations, []);
 });

@@ -230,3 +230,12 @@ sudo systemctl enable --now paperknow-retention.timer
 产物接口独立限制原始文件20MiB、JSON 28MiB、每账户500MiB/2000文件，读写各2个并发。仅 `/api/artifacts` 的Nginx请求体限额为28m并关闭请求磁盘缓冲；下载关闭响应缓冲。其他接口仍3MiB，上传原件仍2MiB。`PK_REQUIRE_OSS=1` 禁止新原件在无OSS时落SQLite，历史原件仍可读。结构化编辑状态、账户/交易/任务索引继续保留必要数据库，不等同于把整个数据库移到OSS。
 
 后台 `/admin.html#monitoring` 默认60秒采样、可配置阈值，历史与告警有界。监控数据不含用户正文、URL、请求参数或密钥；OSS小对象实际读写删探测15分钟一次。主机完全停机的独立探测、短信/邮件通知需另外配置腾讯云监控，本次未自动开通或发送通知。
+
+## 独立管理域名 admin.paperknow.cn
+
+管理端使用独立主机的登录会话。沿用原来的管理员验证、同源请求检查及同一服务，不设置父域 Cookie。主站链接跳转后需要单独登录一次。
+
+1. 将 `nginx-admin-http.conf` 安装为独立的 Nginx 站点并启用。每次变更先 `nginx -t`，再 reload。阿里云 DNS 只新增 admin 的 A 记录，指向当前 PaperKnow 服务器。
+2. 确认公共解析和 HTTP challenge 可达后，执行 `certbot certonly --webroot -w /var/www/paperknow-acme --cert-name admin.paperknow.cn -d admin.paperknow.cn`。同步安装上文的续期钩子，主站证书和后台证书独立续期。
+3. 应用升级并通过健康检查后，单独启用 `nginx-admin-https.conf`，保留上一步 HTTP 站点。核对根路径未登录跳到登录页，未登录 API 拒绝请求，静态资源完整，后台主机不展示公开首页。
+4. 最后再把 `nginx-https.conf` 主站中 /admin 和 /admin.html 两条跳转加入现有配置。新站点还没准备好时省略这两条。保留原有 Nginx 配置备份，回退时先恢复主站原入口，再停用新增站点。

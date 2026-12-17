@@ -68,10 +68,124 @@ test('administrator sees real metrics and service states only after role verific
   finishAuth({ body: account }); await ui.app.ready;
   assert.equal(ui.$('#admin-app').hidden, false);
   assert.equal(ui.$('#admin-name').textContent, '管理测试');
+  assert.equal(ui.$('#admin-avatar').textContent, '管');
   assert.deepEqual([...ui.win.document.querySelectorAll('.metric-number')].map(el => el.textContent), ['8', '20', '15', '3']);
   assert.match(ui.$('#admin-content').textContent, /2 KB/);
   assert.match(ui.$('[role="img"]').getAttribute('aria-label'), /2026-10-14：新增用户 2，任务 7/);
   assert.equal(ui.win.document.querySelectorAll('.admin-nav-link').length, 13);
+});
+
+test('overview keeps the active trend until the selected range loads and can retry a failed switch', async t => {
+  const daily = Array.from({ length: 30 }, (_, i) => ({ date: '2026-10-' + String(i + 1).padStart(2, '0'), users: 1, jobs: 4 }));
+  let failRequest;
+  const ui = await page(t, { handle: url => {
+    if (url === '/api/admin/overview?days=30') return failRequest
+      ? { body: { ...overview, daily } }
+      : new Promise(resolve => { failRequest = resolve; });
+  } });
+  const activeRange = () => ui.$('[data-days][aria-pressed="true"]')?.dataset.days;
+  assert.equal(activeRange(), '7');
+  const originalPlot = ui.$('.activity-plot');
+  ui.click('[data-days="30"]');
+  await settle(() => failRequest);
+  assert.equal(ui.$('.activity-panel').getAttribute('aria-busy'), 'true');
+  assert.equal(activeRange(), '7');
+  failRequest({ status: 503, body: { error: '趋势暂不可用' } });
+  await settle(() => ui.$('#admin-toast').textContent.includes('趋势暂不可用'));
+  assert.equal(ui.$('.activity-plot'), originalPlot);
+  assert.equal(ui.$('.activity-panel').hasAttribute('aria-busy'), false);
+  assert.equal(activeRange(), '7');
+  ui.click('[data-days="30"]');
+  await settle(() => activeRange() === '30');
+  assert.equal(ui.win.document.querySelectorAll('.day-target').length, 30);
+  assert.match(ui.$('.day-target:last-child').getAttribute('aria-label'), /2026-10-30.*新增用户 1.*任务 4/);
+  assert.match(ui.$('.activity-legend').textContent, /新建任务\s*120.*新增用户\s*30/);
+  ui.click('[data-days="7"]');
+  await settle(() => activeRange() === '7');
+  assert.equal(ui.calls.at(-1).url, '/api/admin/overview');
+  assert.equal(ui.win.document.querySelectorAll('.day-target').length, overview.daily.length);
+});
+
+test('trend totals distinguish a missing value from a measured zero', async t => {
+  const daily = [{ date: '2026-10-15', users: null, jobs: 1 }, { date: '2026-10-16', users: 0, jobs: 0 }];
+  const ui = await page(t, { handle: url => url === '/api/admin/overview' ? { body: { ...overview, daily } } : undefined });
+  assert.match(ui.$('.activity-legend').textContent, /新建任务\s*1.*新增用户\s*—/);
+  assert.match(ui.$('.day-target:first-child').getAttribute('aria-label'), /新增用户 —/);
+  assert.match(ui.$('.day-target:last-child').getAttribute('aria-label'), /新增用户 0/);
+});
+
+test('overview shortcuts replace previous search and status filters and target the selected job', async t => {
+  const ui = await page(t, { hash: '#jobs', handle: url => {
+    if (url === '/api/admin/overview') return { body: { ...overview, recentJobs: [job] } };
+    if (url.startsWith('/api/admin/jobs?')) return { body: list([job]) };
+    if (url.startsWith('/api/admin/feedback?')) return { body: list([feedback]) };
+  } });
+  ui.fill('#admin-search', 'previous');
+  ui.submit('#search-form');
+  await settle(() => ui.$('#reset-search'));
+  for (const [view, status, q] of [
+    ['jobs', 'waiting'], ['jobs', 'active'], ['jobs', 'failed'], ['jobs', '', job.id], ['feedback', 'unresolved']
+  ]) {
+    ui.click('#admin-navigation [data-view="overview"]');
+    await settle(() => ui.$('.metrics-grid'));
+    ui.click(q ? '[data-job="' + q + '"]' : '[data-filter="' + status + '"]');
+    await settle(() => ui.$('#search-form'));
+    const request = new URL(ui.calls.at(-1).url, ui.win.location.href);
+    assert.equal(request.pathname, '/api/admin/' + view);
+    assert.equal(request.searchParams.get('status'), status || null);
+    assert.equal(request.searchParams.get('q'), q || null);
+    assert.equal(ui.$('#status-filter').value, status);
+    assert.equal(ui.$('#admin-search').value, q || '');
+  }
+  ui.click('[data-feedback]');
+  assert.deepEqual(Array.from(ui.$('#feedback-status').options, option => option.value), ['open', 'processing', 'resolved']);
+});
+
+test('changing page size returns to the first page without dropping applied filters', async t => {
+  const ui = await page(t, { hash: '#jobs', handle: url => {
+    if (!url.startsWith('/api/admin/jobs?')) return;
+    const params = new URL(url, 'https://paperknow.cn').searchParams;
+    return { body: { ...list([job], 45, Number(params.get('page'))), pageSize: Number(params.get('pageSize')) } };
+  } });
+  ui.fill('#admin-search', '手机用户');
+  ui.$('#status-filter').value = 'waiting';
+  ui.submit('#search-form');
+  await settle(() => ui.$('#reset-search'));
+  ui.click('#next-page');
+  await settle(() => ui.$('.pagination-buttons span')?.textContent === '2 / 3');
+  ui.$('#list-page-size').value = '50';
+  ui.$('#list-page-size').dispatchEvent(new ui.win.Event('change', { bubbles: true }));
+  await settle(() => ui.$('.pagination-buttons span')?.textContent === '1 / 1');
+  const request = new URL(ui.calls.at(-1).url, ui.win.location.href);
+  assert.deepEqual(Object.fromEntries(request.searchParams), { page: '1', pageSize: '50', q: '手机用户', status: 'waiting' });
+  assert.equal(ui.$('#list-page-size').value, '50');
+  assert.equal(ui.$('#next-page').disabled, true);
+});
+
+test('navigation drawer focuses the current view and returns focus on Escape', async t => {
+  const ui = await page(t, { hash: '#users' });
+  ui.click('#menu-toggle');
+  assert.equal(ui.$('#menu-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(ui.$('.admin-main').inert, true);
+  assert.equal(ui.win.document.activeElement, ui.$('#admin-navigation [data-view="users"][aria-current="page"]'));
+  ui.win.document.dispatchEvent(new ui.win.KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal(ui.$('.admin-main').inert, false);
+  assert.equal(ui.$('#sidebar-backdrop').hidden, true);
+  assert.equal(ui.$('#menu-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(ui.win.document.activeElement, ui.$('#menu-toggle'));
+});
+
+test('settings shortcuts focus the section without remounting unsaved forms', async t => {
+  const ui = await page(t, { hash: '#settings' });
+  const manual = ui.$('#manual-settings-form').closest('section');
+  const model = ui.$('#model-form');
+  const count = ui.calls.length;
+  ui.fill('#model-name', 'unsaved-model');
+  ui.click('[data-jump="' + manual.id + '"]');
+  assert.equal(ui.win.document.activeElement, manual);
+  assert.equal(ui.$('#model-form'), model);
+  assert.equal(ui.$('#model-name').value, 'unsaved-model');
+  assert.equal(ui.calls.length, count);
 });
 
 test('lists support search, status filtering, pagination and reset while preserving phone-only identity', async t => {
@@ -157,6 +271,7 @@ test('a 403 clears loaded private data, closes dialogs and ignores late response
   ui.click('[data-view="results"]'); await settle(() => !ui.$('#access-gate').hidden);
   delayed({ body: list([job]) }); await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(ui.$('#admin-content').textContent, ''); assert.equal(ui.$('#admin-name').textContent, '');
+  assert.equal(ui.$('#admin-avatar').textContent, '');
   assert.equal(ui.$('#dialog-body').textContent, ''); assert.equal(ui.$('#admin-dialog').open, false);
   assert.equal(ui.$('#admin-app').hidden, true); assert.equal(ui.navigations.length, 0);
 });

@@ -15,7 +15,7 @@ export function revenueDataValid(data){
 }
 export function revenueOverview(data){
  const totals=data?.totals;
- return `<section class="panel revenue-overview" data-revenue-overview><div class="panel-heading"><div><h2>收益概览</h2><p>已支付订单实收 · 北京时间</p></div><a class="text-button" href="#revenue" data-view="revenue">查看收益统计 →</a></div><div class="revenue-mini-grid">${[['今日实收','today'],['本月实收','month'],['累计实收','allTime']].map(([title,key])=>`<div><span>${title}</span><strong>${revenueMoney(totals?.[key]?.amountCents)}</strong><small>${totals?number(totals[key]?.orders)+' 笔支付订单':'等待服务端统计'}</small></div>`).join('')}</div></section>`;
+ return `<section class="panel revenue-overview" data-revenue-overview><div class="panel-heading"><h2>收益概览</h2><a class="text-button" href="#revenue" data-view="revenue">收益明细 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></div><div class="revenue-mini-grid">${[['今日实收','today'],['本月实收','month'],['累计实收','allTime']].map(([title,key])=>`<div><span>${title}</span><strong>${revenueMoney(totals?.[key]?.amountCents)}</strong><small>${totals?number(totals[key]?.orders)+' 笔支付订单':'等待服务端统计'}</small></div>`).join('')}</div><p class="revenue-summary-note">按支付时间统计 · 北京时间</p></section>`;
 }
 function trend(daily){
  if(!daily.some(row=>row.amountCents>0))return '<div class="revenue-empty">这个期间暂无已支付收入</div>';

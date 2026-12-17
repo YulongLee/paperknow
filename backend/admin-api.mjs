@@ -16,6 +16,9 @@ const identityJoins=`LEFT JOIN auth_identities ue ON ue.user_id=u.id AND ue.chan
   LEFT JOIN auth_identities up ON up.user_id=u.id AND up.channel='phone'`;
 const ownerFields="u.name AS user_name,COALESCE(ue.address,u.email) AS user_email,up.address AS user_phone";
 const sharedSearch=['u.name','COALESCE(ue.address,u.email)','up.address'];
+// The overview and its drill-down lists must count the same underlying records.
+const waitingJobs=['preparing','queued'],activeJobs=['running','cancelling'],unresolvedFeedback=['open','processing'];
+const statusIn=group=>`IN (${group.map(()=>'?').join(',')})`;
 const definitions={
   users:{
     from:`users u ${identityJoins} LEFT JOIN user_management um ON um.user_id=u.id`,
@@ -27,13 +30,15 @@ const definitions={
   },
   jobs:{from:`jobs t JOIN users u ON u.id=t.user_id ${identityJoins}`,
     fields:`t.id,t.user_id,t.project_id,t.type,t.status,t.stage,t.error,t.result_id,t.attempt,t.created_at,t.updated_at,${ownerFields}`,
-    search:['t.id','t.type',...sharedSearch],status:'t.status',statuses:['preparing','queued','running','cancelling','failed','completed','cancelled'],order:'t.created_at DESC,t.id DESC'},
+    statusGroups:{waiting:waitingJobs,active:activeJobs},
+    search:['t.id','t.type',...sharedSearch],status:'t.status',statuses:[...waitingJobs,...activeJobs,'failed','completed','cancelled'],order:'t.created_at DESC,t.id DESC'},
   results:{from:`results t JOIN users u ON u.id=t.user_id ${identityJoins}`,
     fields:`t.id,t.user_id,t.project_id,t.job_id,t.type,t.title,t.created_at,${ownerFields}`,
     search:['t.id','t.title','t.type',...sharedSearch],statuses:[],order:'t.created_at DESC,t.id DESC'},
   feedback:{from:`feedback t JOIN users u ON u.id=t.user_id ${identityJoins} LEFT JOIN feedback_management m ON m.feedback_id=t.id`,
     fields:`t.id,t.user_id,t.category,t.body,t.created_at,COALESCE(m.status,'open') AS status,COALESCE(m.note,'') AS note,m.updated_at,m.updated_by,${ownerFields}`,
-    search:['t.id','t.category','t.body',...sharedSearch],status:"COALESCE(m.status,'open')",statuses:['open','processing','resolved'],order:'t.created_at DESC,t.id DESC'},
+    statusGroups:{unresolved:unresolvedFeedback},
+    search:['t.id','t.category','t.body',...sharedSearch],status:"COALESCE(m.status,'open')",statuses:[...unresolvedFeedback,'resolved'],order:'t.created_at DESC,t.id DESC'},
   orders:{from:`orders t JOIN users u ON u.id=t.user_id ${identityJoins} JOIN products p ON p.id=t.product_id`,
     fields:`t.id,t.user_id,t.product_id,t.status,t.created_at,COALESCE((SELECT title FROM payment_orders WHERE order_id=t.id),p.title) AS product_title,(SELECT out_trade_no FROM payment_orders WHERE order_id=t.id) AS out_trade_no,(SELECT paid_at FROM payment_orders WHERE order_id=t.id) AS paid_at,(SELECT amount_cents FROM payment_orders WHERE order_id=t.id) AS amount_cents,(SELECT provider FROM payment_orders WHERE order_id=t.id) AS provider,(SELECT provider_trade_no FROM payment_orders WHERE order_id=t.id) AS provider_trade_no,${ownerFields}`,
     search:['t.id','p.title','(SELECT out_trade_no FROM payment_orders WHERE order_id=t.id)','(SELECT provider_trade_no FROM payment_orders WHERE order_id=t.id)',...sharedSearch],status:'t.status',statuses:['pending','paid','cancelled','refunded','failed','closed','expired'],order:'t.created_at DESC,t.id DESC'},
@@ -93,7 +98,8 @@ export function createAdminAPI(db,worker,config,auth){
     if(!spec)fail(404,'管理接口不存在');
     const page=positiveInteger(query.get('page'),1),pageSize=Math.min(positiveInteger(query.get('pageSize'),20),50);
     const search=(query.get('q')||'').trim(),status=query.get('status')||'',accountStatus=query.get('accountStatus')||'';
-    if(search.length>100||status&&!spec.statuses.includes(status)||accountStatus&&!['active','banned'].includes(accountStatus))fail(400,'筛选参数不正确');
+    const group=spec.statusGroups&&Object.hasOwn(spec.statusGroups,status)?spec.statusGroups[status]:null;
+    if(search.length>100||status&&!group&&!spec.statuses.includes(status)||accountStatus&&!['active','banned'].includes(accountStatus))fail(400,'筛选参数不正确');
     const filters=[],values=[];
     if(search){
       const clauses=spec.search.map(column=>`instr(lower(COALESCE(CAST(${column} AS TEXT),'')),lower(?))>0`);
@@ -106,7 +112,10 @@ export function createAdminAPI(db,worker,config,auth){
       }
       filters.push('('+clauses.join(' OR ')+')');
     }
-    if(status){filters.push(`${spec.status}=?`);values.push(spec.statusValue?spec.statusValue(status):status);}
+    if(group){
+      filters.push(`${spec.status} ${statusIn(group)}`);
+      values.push(...group);
+    }else if(status){filters.push(`${spec.status}=?`);values.push(spec.statusValue?spec.statusValue(status):status);}
     if(accountStatus){filters.push("COALESCE(um.status,'active')=?");values.push(accountStatus);}
     const where=filters.length?' WHERE '+filters.join(' AND '):'';
     const total=db.prepare(`SELECT count(*) n FROM ${spec.from}${where}`).get(...values).n;
@@ -127,9 +136,13 @@ export function createAdminAPI(db,worker,config,auth){
     const statusCounts=db.prepare('SELECT status,count(*) n FROM jobs GROUP BY status').all();
     const metrics={users:count('users'),projects:count('projects'),files:count('files'),storageBytes:db.prepare('SELECT COALESCE(sum(bytes),0) n FROM files').get().n,
       jobs:count('jobs'),queued:0,running:0,failed:0,completed:0,results:count('results'),
-      feedbackOpen:db.prepare("SELECT count(*) n FROM feedback f LEFT JOIN feedback_management m ON m.feedback_id=f.id WHERE COALESCE(m.status,'open')!='resolved'").get().n,
+      feedbackOpen:db.prepare(`SELECT count(*) n FROM feedback f LEFT JOIN feedback_management m ON m.feedback_id=f.id WHERE COALESCE(m.status,'open') ${statusIn(unresolvedFeedback)}`).get(...unresolvedFeedback).n,
       orders:count('orders')};
-    for(const row of statusCounts){const key=row.status==='preparing'?'queued':row.status==='cancelling'?'running':row.status;if(['queued','running','failed','completed'].includes(key))metrics[key]+=row.n;}
+    for(const row of statusCounts){
+      if(waitingJobs.includes(row.status))metrics.queued+=row.n;
+      else if(activeJobs.includes(row.status))metrics.running+=row.n;
+      else if(row.status==='failed'||row.status==='completed')metrics[row.status]+=row.n;
+    }
     const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
     const end=Date.parse(`${today}T00:00:00Z`);
     const daily=Array.from({length:days},(_,index)=>({date:new Date(end-(days-1-index)*86400000).toISOString().slice(0,10),users:0,jobs:0}));

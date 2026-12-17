@@ -1,5 +1,23 @@
 import { accountDestination } from './account-routes.mjs';
 const allowedDestinations = new Set(['/workspace.html', '/service.html', '/admin.html']);
+const adminSections = new Set(['overview', 'users', 'jobs', 'results', 'feedback', 'orders', 'revenue', 'usage', 'monitoring', 'settings', 'payments', 'credit-codes', 'audit']);
+
+// Old bookmarks may carry the section as a URL fragment, outside the next parameter.
+function adminDestination(next, hash) {
+  const section = /^\/(?:admin\.html)?#([a-z-]+)$/.exec(next)?.[1] || hash.slice(1);
+  return adminSections.has(section) ? '/#' + section : '/';
+}
+
+function prepareAdminLogin(doc) {
+  doc.documentElement.classList.add('admin-signin');
+  doc.querySelectorAll('.auth-story, .auth-kicker, .auth-divider, .account-note, .guest-link').forEach(node => node.remove());
+  doc.querySelectorAll('.auth-header a[href="/"], .auth-footer a[href^="/"]').forEach(link => {
+    link.href = 'https://paperknow.cn' + link.getAttribute('href');
+  });
+  const title = doc.createElement('h1');
+  title.id = 'auth-title';
+  doc.getElementById('auth-title').replaceWith(title);
+}
 
 export function safeNext(value, origin) {
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f]/.test(value)) return '/workspace.html#home';
@@ -16,8 +34,10 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
   const $ = selector => doc.querySelector(selector);
   const go = navigate || (destination => win.location.replace(destination));
   const params = new URLSearchParams(win.location.search);
-  const next = safeNext(params.get('next'), win.location.origin);
-  let mode = ['register', 'reset'].includes(params.get('mode')) ? params.get('mode') : 'login';
+  const admin = win.location.hostname === 'admin.paperknow.cn';
+  if (admin) prepareAdminLogin(doc);
+  const next = admin ? adminDestination(params.get('next'), win.location.hash) : safeNext(params.get('next'), win.location.origin);
+  let mode = params.get('mode') === 'reset' ? 'reset' : !admin && params.get('mode') === 'register' ? 'register' : 'login';
   let channel = params.get('channel') === 'phone' ? 'phone' : 'email';
   let method = params.get('method') === 'code' ? 'code' : 'password';
   let options = { password: true, emailCode: false, phoneCode: false, registration: { email: false, phone: false } };
@@ -59,7 +79,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     $('#send-code').disabled = !ready || sending || submitting || !canSend() || seconds > 0;
     $('#send-code').textContent = sending ? '正在发送…' : seconds > 0 ? `${seconds}s 后重发` : '获取验证码';
     $('#auth-submit').disabled = !ready || sending || submitting || (usesCode() && !canSend());
-    $('#submit-label').textContent = submitting ? (mode === 'reset' ? '正在重置…' : '正在验证…') : mode === 'register' ? '创建账户' : mode === 'reset' ? '重置密码' : '登录';
+    $('#submit-label').textContent = submitting ? (mode === 'reset' ? '正在重置…' : '正在验证…') : mode === 'register' ? '创建账户' : mode === 'reset' ? '重置密码' : admin ? '登录管理后台' : '登录';
     $('#auth-form').setAttribute('aria-busy', String(submitting || sending));
     doc.querySelectorAll('[data-channel], #switch-method, #switch-mode, #forgot-password').forEach(el => { el.disabled = submitting; });
     ['#auth-address', '#auth-password', '#auth-name', '#auth-code'].forEach(selector => { $(selector).readOnly = submitting; });
@@ -74,6 +94,12 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     doc.title = `${register ? '注册' : login ? '登录' : '重置密码'} · PaperKnow`;
     $('#auth-title').textContent = register ? '创建你的账户' : login ? '欢迎回来' : '找回密码';
     $('#auth-subtitle').textContent = register ? '从这里开始，让研究一步步成为成果。' : login ? '登录 PaperKnow，继续未完成的研究。' : '验证账户身份，设置一个新的登录密码。';
+    if (admin) {
+      doc.title = login ? '管理后台登录 · PaperKnow' : '重置密码 · PaperKnow 管理后台';
+      $('#auth-title').textContent = login ? '管理员登录' : '找回密码';
+      if (login) $('#auth-subtitle').textContent = '请使用具有管理权限的 PaperKnow 账户登录。';
+      $('.account-switch').hidden = login;
+    }
     $('#auth-form').setAttribute('aria-labelledby', `${channel}-tab`);
     doc.querySelectorAll('[data-channel]').forEach(tab => {
       const active = tab.dataset.channel === channel;
@@ -101,8 +127,8 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     $('#auth-password').placeholder = login ? '请输入密码' : '设置 10–128 位密码';
     $('#forgot-password').hidden = !login;
     $('#password-hint').hidden = login;
-    $('#switch-copy').textContent = login ? '还没有账户？' : register ? '已有账户？' : '记起密码了？';
-    $('#switch-mode').textContent = login ? '创建账户' : '返回登录';
+    $('#switch-copy').textContent = login ? (admin ? '' : '还没有账户？') : register ? '已有账户？' : '记起密码了？';
+    $('#switch-mode').textContent = login && !admin ? '创建账户' : '返回登录';
     updateControls();
   }
   async function request(path, data) {
@@ -151,7 +177,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     render();
     const url = new URL(win.location.href);
     url.searchParams.set('mode', mode);
-    win.history.replaceState(null, '', url.pathname + url.search);
+    win.history.replaceState(null, '', url.pathname + url.search + (admin ? url.hash : ''));
   }
   doc.querySelectorAll('[data-channel]').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -180,7 +206,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     $('#auth-password').value = '';
     invalidateChallenge(); render();
   });
-  $('#switch-mode').addEventListener('click', () => changeMode(mode === 'login' ? 'register' : 'login'));
+  $('#switch-mode').addEventListener('click', () => changeMode(!admin && mode === 'login' ? 'register' : 'login'));
   $('#forgot-password').addEventListener('click', () => changeMode('reset'));
   $('#toggle-password').addEventListener('click', () => {
     const visible = $('#auth-password').type === 'password';
@@ -239,7 +265,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
         if (!result.user?.id) throw new Error('未能确认登录状态，请重试。');
         $('#auth-password').value = '';
         $('#auth-code').value = '';
-        message('status', next.startsWith('/admin.html') ? '登录成功，正在进入管理后台…' : '登录成功，正在进入工作台…');
+        message('status', admin || next.startsWith('/admin.html') ? '登录成功，正在进入管理后台…' : '登录成功，正在进入工作台…');
         go(next);
       }
     } catch (error) { message('error', error.message); }

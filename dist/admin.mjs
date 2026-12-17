@@ -2,7 +2,8 @@ import {adminTaskLabel} from './admin-task-model.mjs';
 import {mountAdminCreditCodes} from './admin-credit-codes.mjs';
 import {resourceEntitlementKeys,entitlementUnit,readingMembershipPeriods} from './workspace/v1-pricing.mjs';
 import {isLiteratureBillingKey,literaturePricingKey,literatureBillingTitle} from './workspace/literature-billing-catalog.mjs';
-import {revenueOverview,revenuePage,revenueDataValid,newRevenueQuery,revenueQueryString} from './admin-revenue.mjs';
+import {overviewPage} from './admin-overview.mjs';
+import {revenuePage,revenueDataValid,newRevenueQuery,revenueQueryString} from './admin-revenue.mjs';
 import {researchImagesPanel,researchImagesPayload} from './admin-research-images.mjs';
 import {mountAdminUserManagement} from './admin-user-management.mjs';
 import {toolBillingServiceTypes,toolBillingModes,toolBillingPage,toolBillingRulesValid,toolBillingPayload} from './admin-tool-billing.mjs';
@@ -15,14 +16,20 @@ const paths = {
   feedback: ['用户反馈', '记录处理进度，让每一条反馈都有回应。', 'message'],
   orders: ['订单记录', '查看已有订单与商品信息。', 'order'],
   revenue: ['收益统计', '查看真实支付收入、商品销售与收款明细。', 'chart'],
-  usage: ['用量记录', '查看模型调用及实际返回的 Token 用量。', 'chart'],
-  monitoring: ['运行监控', '监控容量、任务、支付与对象存储，提前发现运行风险。', 'chart'],
+  usage: ['用量记录', '查看模型调用及实际返回的 Token 用量。', 'usage'],
+  monitoring: ['运行监控', '监控容量、任务、支付与对象存储，提前发现运行风险。', 'pulse'],
   settings: ['系统设置', '管理模型配置，查看平台服务的连接状态。', 'settings'],
-  payments: ['商品与计费', '管理服务计价、可交付权益与收款渠道。', 'order'],
-  'credit-codes': ['积分兑换码', '生成积分活动兑换码，查询使用情况并管理发放批次。', 'order'],
+  payments: ['商品与计费', '管理服务计价、可交付权益与收款渠道。', 'wallet'],
+  'credit-codes': ['积分兑换码', '生成积分活动兑换码，查询使用情况并管理发放批次。', 'ticket'],
   audit: ['操作日志', '追溯管理员执行的关键操作。', 'shield']
 };
 const icons = {
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  next: '<path d="m9 6 6 6-6 6"/>',
+  pulse: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
+  wallet: '<path d="M4 7V5a2 2 0 0 1 2-2h11v4M4 7h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM21 11h-6v5h6"/>',
+  ticket: '<path d="M3 5h18v5a2 2 0 1 0 0 4v5H3v-5a2 2 0 1 0 0-4zM14 5v2m0 4v2m0 4v2"/>',
+  usage: '<path d="M12 3v9h9A9 9 0 1 1 12 3zM16 3.5a8 8 0 0 1 4.5 4.5H16z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
   task: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6m-6 5h6"/>',
@@ -47,11 +54,12 @@ const orderAmount = cents => Number.isSafeInteger(cents) && cents > 0 ? `¥${Mat
 const date = value => !value || Number.isNaN(new Date(value).getTime()) ? '—' : new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
 const bytes = value => { if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'; let size = Number(value), unit = 0; const units = ['B', 'KB', 'MB', 'GB', 'TB']; while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; } return `${size.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} ${units[unit]}`; };
 const typeNames = {thesis:'毕业论文撰写',thesis_outline:'论文提纲生成',thesis_method:'研究方法建议',writing:'AI写作任务',tool_run:'科研工具任务',document_parse:'PDF文献处理',document_translation:'整篇文档翻译',web_similarity:'论文重复率检测',aigc_detection:'论文AI率检测',detection_combined:'论文联合检测', parse: '正文解析', polish: '学术润色', review: '意见修改', compare: '材料比对', agent: '科研智能助手' };
-const statuses = {preparing:['准备中','amber'],cancelling:['取消中','amber'], queued: ['排队中', 'amber'], running: ['执行中', 'blue'], failed: ['失败', 'red'], completed: ['已完成', 'green'], cancelled: ['已取消', ''], open: ['待处理', 'amber'], processing: ['处理中', 'blue'], resolved: ['已解决', 'green'], pending: ['待支付', 'amber'], paid: ['已支付', 'green'], closed: ['已关闭', ''], expired: ['已过期', ''], refunded: ['已退款', ''], admin: ['管理员', 'purple'], user: ['普通用户', ''], billable: ['已标记计费', 'blue'], unbilled: ['未标记计费', ''] };
+const statuses = {waiting:['准备与排队中','amber'],active:['执行与取消中','blue'],unresolved:['未解决','amber'],preparing:['准备中','amber'],cancelling:['取消中','amber'], queued: ['排队中', 'amber'], running: ['执行中', 'blue'], failed: ['失败', 'red'], completed: ['已完成', 'green'], cancelled: ['已取消', ''], open: ['待处理', 'amber'], processing: ['处理中', 'blue'], resolved: ['已解决', 'green'], pending: ['待支付', 'amber'], paid: ['已支付', 'green'], closed: ['已关闭', ''], expired: ['已过期', ''], refunded: ['已退款', ''], admin: ['管理员', 'purple'], user: ['普通用户', ''], billable: ['已标记计费', 'blue'], unbilled: ['未标记计费', ''] };
 const badge = value => { const [label, color] = Object.hasOwn(statuses, value) ? statuses[value] : [value || '未知', '']; return `<span class="badge ${color}">${esc(label)}</span>`; };
-const filters = { users: ['user', 'admin'], jobs: ['preparing','queued', 'running','cancelling', 'completed', 'failed', 'cancelled'], feedback: ['open', 'processing', 'resolved'], orders: ['pending', 'paid', 'closed', 'expired', 'cancelled', 'refunded', 'failed'], usage: ['billable', 'unbilled'] };
+const feedbackStates = ['open', 'processing', 'resolved'];
+const filters = { users: ['user', 'admin'], jobs: ['waiting','active','preparing','queued', 'running','cancelling', 'completed', 'failed', 'cancelled'], feedback: ['unresolved', ...feedbackStates], orders: ['pending', 'paid', 'closed', 'expired', 'cancelled', 'refunded', 'failed'], usage: ['billable', 'unbilled'] };
 const searchHints = { users: '搜索昵称、邮箱、手机号或用户 ID', jobs: '搜索任务 ID、类型或用户', results: '搜索成果名称、类型或用户', feedback: '搜索反馈内容、分类或用户', orders: '搜索订单、商品或用户', usage: '搜索模型、任务或用户', audit: '搜索操作、目标或管理员' };
-const headers = { users: ['用户', '联系方式', '身份', '项目 / 任务', '注册时间', '操作'], jobs: ['任务', '所属用户', '状态', '阶段 / 次数', '创建时间', '操作'], results: ['成果名称', '所属用户', '类型', '关联任务', '创建时间'], feedback: ['反馈内容', '提交用户', '分类', '处理状态', '提交时间', '操作'], orders: ['订单', '所属用户', '商品', '订单金额', '支付渠道', '商户订单号', '平台交易号', '订单状态', '创建 / 支付时间'], usage: ['模型与服务', '所属用户', '输入 / 输出 Token', '计费标记', '调用时间', '关联任务'], audit: ['操作', '管理员', '目标', '操作时间', '详情'] };
+const headers = { users: ['用户', '联系方式', '身份', '项目 / 任务', '注册时间', '操作'], jobs: ['任务', '所属用户', '状态', '阶段 / 次数', '创建时间', '操作'], results: ['成果名称', '所属用户', '类型', '关联任务', '创建时间'], feedback: ['反馈内容', '提交用户', '分类', '处理状态', '提交时间', '操作'], orders: ['商品与订单', '所属用户', '金额与渠道', '交易单号', '订单状态', '创建 / 支付时间'], usage: ['模型与服务', '所属用户', '输入 / 输出 Token', '计费标记', '调用时间', '关联任务'], audit: ['操作', '管理员', '目标', '操作时间', '详情'] };
 const auditNames = { 'credit_codes.batch.create':'生成积分兑换码','credit_codes.batch.revoke':'作废兑换码批次','credit_codes.code.revoke':'作废单个兑换码','credit_codes.export':'导出积分兑换码', 'revenue.export':'导出收益明细','user.credits.adjust':'调整用户积分','user.membership.grant':'发放用户会员','user.membership.update':'调整会员有效期','user.membership.revoke':'撤销用户会员','user.status.update':'调整账号状态', 'owner.verified': '管理员身份验证', 'job.cancel': '取消任务', 'feedback.update': '更新反馈', 'model.update': '修改模型配置', 'payment.config.update': '修改支付配置', 'payment.product.update': '修改可售商品', 'payment.channel.update': '切换或更新支付渠道', 'billing.rules.update': '修改服务计价', 'billing.tools.update': '修改科研工具计价' };
 const billableServices = [{ key: 'polish', title: '学术润色' }, { key: 'review', title: '意见修改' }, { key: 'agent', title: '科研智能助手' }];
 const billingModes = { free: '免费', paid: '按权益计费', disabled: '暂停' };
@@ -69,13 +77,20 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
   const allBillableServices=()=>[...billableServices,...resourceServices,...(toolBillingRulesValid(currentData?.toolBilling)?toolBillingServiceTypes:[])];
   const billingRule=key=>currentData?.billing?.services?.find(item=>item.key===key)||((item)=>item?{...item,mode:item.effectiveMode,creditCost:item.effectiveCreditCost}:null)(currentData?.toolBilling?.services?.find(item=>item.key===key));
   const go = navigate || (url => win.location.replace(url));
+  const adminHost = win.location.hostname === 'admin.paperknow.cn';
   const loginUrl = '/auth.html?mode=login&next=%2Fadmin.html';
+  if (adminHost) {
+    doc.querySelectorAll('.brand, .workspace-link').forEach(link => {
+      link.href = new URL(link.getAttribute('href'), 'https://paperknow.cn').href;
+    });
+  }
   let authorized = false, user = null, currentView = 'overview', generation = 0, currentData = null, loadedAt = '', polling, toastTimer, previousFocus, dialogGeneration = 0;
   const paymentBaselines = new Map(), pendingPayments = new Set();
   let creditCodePage=null;
   let agentBaseline = '', agentPending = false, imageBaseline='', imagePending=false;
   const queries = Object.fromEntries(Object.keys(headers).map(key => [key, { page: 1, pageSize: 20, q: '', status: '' }]));
   const revenueQuery=newRevenueQuery();
+  let overviewDays = 7, overviewPending = null;
   let monitoringRange='1h',loadedMonitoringRange='1h',monitoringRequestTicket=null;
   const route = () => Object.hasOwn(paths, win.location.hash.slice(1)) ? win.location.hash.slice(1) : 'overview';
 
@@ -84,7 +99,14 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     $('#admin-toast').textContent = message; $('#admin-toast').hidden = false;
     win.clearTimeout(toastTimer); toastTimer = win.setTimeout(() => { $('#admin-toast').hidden = true; }, 5000);
   }
-  function closeMenu() { $('#admin-app').classList.remove('nav-open'); $('#sidebar-backdrop').hidden = true; $('#menu-toggle').setAttribute('aria-expanded', 'false'); }
+  function closeMenu() {
+    const wasOpen = $('#admin-app').classList.contains('nav-open');
+    $('#admin-app').classList.remove('nav-open');
+    $('#sidebar-backdrop').hidden = true;
+    $('.admin-main').inert = false;
+    $('#menu-toggle')?.setAttribute('aria-expanded', 'false');
+    if (wasOpen) $('#menu-toggle')?.focus({preventScroll:true});
+  }
   function closeDialog() { dialogGeneration++; $('#admin-dialog').classList.remove('user-management-dialog'); if ($('#admin-dialog').open) $('#admin-dialog').close(); $('#dialog-body').replaceChildren(); $('#dialog-title').textContent = ''; previousFocus?.focus(); }
   function deny(status, message) {
     creditCodePage?.dispose();creditCodePage=null;
@@ -114,40 +136,125 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
       return value;
     } finally { win.clearTimeout(timer); }
   }
+  const navigationGroups = [
+    ['运营管理', ['overview','users','jobs','results','feedback']],
+    ['交易与计费', ['revenue','orders','payments','credit-codes']],
+    ['系统与服务', ['monitoring','usage','settings','audit']]
+  ];
   function navigation() {
-    $('#admin-navigation').innerHTML = Object.entries(paths).map(([key, [title, , glyph]], index) => `${index === 0 ? '<div class="nav-section-label">运营工作台</div>' : key === 'settings' ? '<div class="nav-section-label">平台管理</div>' : ''}<a href="#${key}" class="admin-nav-link" data-view="${key}" ${key === currentView ? 'aria-current="page"' : ''}>${icon(glyph)}${title}</a>`).join('');
-    $('#breadcrumb').textContent = paths[currentView][0];
+    const nav = $('#admin-navigation');
+    if (!nav.childElementCount) nav.innerHTML = navigationGroups.map(([group, keys]) =>
+      `<div class="nav-section-label">${group}</div>` + keys.map(key =>
+        `<a href="#${key}" class="admin-nav-link" title="${esc(paths[key][1])}" data-view="${key}">${icon(paths[key][2])}${paths[key][0]}</a>`
+      ).join('')
+    ).join('');
+    nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    nav.querySelector(`[data-view="${currentView}"]`).setAttribute('aria-current','page');
+    $('#admin-content').dataset.section = currentView;
     doc.title = `${paths[currentView][0]} · PaperKnow 管理后台`;
   }
-  function heading(view) { return `<div class="page-heading"><div><h1>${paths[view][0]}</h1><p>${paths[view][1]}</p></div><div class="page-heading-actions">${loadedAt ? `<span class="update-time">更新于 ${esc(loadedAt)}</span>` : ''}<button class="button" id="refresh-view">${icon('refresh')}刷新</button></div></div>`; }
+  function heading(view) {
+    return `<header class="page-heading">
+      <button type="button" id="menu-toggle" class="icon-button" aria-label="展开后台导航" aria-controls="admin-sidebar" aria-expanded="${!$('#sidebar-backdrop').hidden}">${icon('menu')}</button>
+      <h1 id="breadcrumb">${paths[view][0]}</h1>
+      <div class="page-heading-actions">
+        ${loadedAt ? `<span class="update-time">更新于 ${esc(loadedAt)}</span>` : ''}
+        <button type="button" class="button" id="refresh-view">${icon('refresh')}刷新</button>
+      </div></header>`;
+  }
+
+  // Keep each form mounted when jumping between sections, including pending edits.
+  const pageSections = {
+    payments: [['服务计价','.billing-panel'],['工具计价','.tool-billing-panel'],['支付渠道','.payment-channel-controls'],['可售商品','.payment-catalog'],['上线说明','.payment-help']],
+    settings: [['模型与服务','.settings-grid'],['用户手册','#manual-settings-form'],['智能助手','#agent-settings-panel'],['科研绘图','#research-image-settings-panel']],
+    monitoring: [['当前状态','.monitor-summary'],['当前告警','.monitor-alert-panel'],['告警记录','.monitor-events-panel'],['容量与存储','.monitor-storage-panel'],['历史曲线','.monitor-history'],['监控设置','.monitor-settings']]
+  };
+  function sectionLinks(view) {
+    if (!pageSections[view]) return;
+    const links = pageSections[view].map(([text, selector], index) => {
+      const node = $(selector);
+      if (!node) return '';
+      const target = node.closest('section.panel') || node;
+      if (!target.id) target.id = view + '-section-' + index;
+      target.tabIndex = -1;
+      return `<button type="button" data-jump="${target.id}">${text}</button>`;
+    }).join('');
+    $('.page-heading').insertAdjacentHTML('afterend', `<nav class="page-jumps" aria-label="本页导航">${links}</nav>`);
+  }
   function loading() { return '<div class="panel"><div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>正在读取服务数据…</div></div>'; }
   function empty(title, detail, retry = false) { return `<div class="empty-state"><span class="empty-icon">${icon('empty')}</span><h2>${esc(title)}</h2><p>${esc(detail)}</p>${retry ? '<button class="button" id="retry-view">重新加载</button>' : ''}</div>`; }
   function person(row, own = false) { return `<div class="cell-title">${esc(own ? row.name || '未填写昵称' : row.user_name || '未填写昵称')}</div><div class="cell-contact">${esc(own ? row.email || row.phone || '未填写联系方式' : row.user_email || row.user_phone || '未填写联系方式')}</div>`; }
   function idText(value) { return `<span class="cell-id" title="${esc(value)}">${esc(value ? String(value).slice(0, 12) : '—')}</span>`; }
   function transactionText(value) { return typeof value === 'string' && value ? `<span class="cell-id" style="user-select:all" title="${esc(value)}">${esc(value)}</span>` : '—'; }
-  function rowMarkup(view, row) {
+  function rowCells(view, row) {
     const id = esc(row.id);
-    if (view === 'users') return `<td><div class="cell-title">${esc(row.name || '未填写昵称')}</div><div class="cell-secondary">${idText(row.id)}</div></td><td>${row.email ? `<div class="cell-contact">${esc(row.email)}</div><div class="cell-secondary">邮箱${row.email_verified_at ? '已验证' : '未验证'}</div>` : ''}${row.phone ? `<div class="cell-contact">${esc(row.phone)}</div><div class="cell-secondary">手机${row.phone_verified_at ? '已验证' : '未验证'}</div>` : ''}${!row.email && !row.phone ? '—' : ''}</td><td>${badge(row.role)}<div class="cell-secondary"><span class="badge ${(row.account_status||row.status)==='banned'?'red':'green'}">${(row.account_status||row.status)==='banned'?'已封禁':'正常'}</span></div></td><td class="cell-number">${count(row.project_count)} / ${count(row.job_count)}</td><td>${date(row.created_at)}</td><td><div class="row-actions"><button class="button compact" data-user-manage="${id}">管理用户</button><button class="text-button" data-detail="${id}">详情</button></div></td>`;
-    if (view === 'jobs') return `<td><div class="cell-title">${esc(adminTaskLabel(row))}</div><div class="cell-secondary">${idText(row.id)}</div></td><td>${person(row)}</td><td>${badge(row.status)}</td><td><div>${esc(statuses[row.stage]?.[0] || row.stage || '—')}</div><div class="cell-secondary">执行 ${count(row.attempt)} 次</div></td><td>${date(row.created_at)}</td><td><div class="row-actions"><button class="text-button" data-detail="${id}">详情</button>${['queued', 'running'].includes(row.status) ? `<button class="text-button cancel" data-cancel="${id}">取消任务</button>` : ''}</div></td>`;
-    if (view === 'results') return `<td><div class="cell-title">${esc(row.title || '未命名成果')}</div><div class="cell-secondary">${idText(row.id)}</div></td><td>${person(row)}</td><td>${esc(typeNames[row.type] || row.type || '—')}</td><td>${idText(row.job_id)}</td><td>${date(row.created_at)}</td>`;
-    if (view === 'feedback') return `<td><div class="cell-content clamp">${esc(row.body)}</div><div class="cell-secondary">${idText(row.id)}</div></td><td>${person(row)}</td><td>${esc(row.category || '未分类')}</td><td>${badge(row.status || 'open')}</td><td>${date(row.created_at)}</td><td><button class="text-button" data-feedback="${id}">处理反馈</button></td>`;
-    if (view === 'orders') return `<td>${idText(row.id)}</td><td>${person(row)}</td><td><div class="cell-title">${esc(row.product_title || row.product_id || '—')}</div></td><td class="cell-number">${orderAmount(row.amount_cents)}</td><td>${row.provider === 'wechat' ? '微信支付' : row.provider === 'alipay' ? '支付宝' : '—'}</td><td>${transactionText(row.out_trade_no)}</td><td>${transactionText(row.provider_trade_no)}</td><td>${badge(row.status)}${row.provider&&row.status==='paid'?`<div><button class="text-button" data-manual-refund="${id}">退款记录</button></div>`:''}</td><td><div>${date(row.created_at)}</div><div class="cell-secondary">支付 ${date(row.paid_at)}</div></td>`;
-    if (view === 'usage') return `<td><div class="cell-title">${esc(row.model || '—')}</div><div class="cell-secondary">${esc(row.provider || '—')}</div></td><td>${person(row)}</td><td class="cell-number">${count(row.input_tokens)} / ${count(row.output_tokens)}</td><td>${badge(row.billable ? 'billable' : 'unbilled')}</td><td>${date(row.created_at)}</td><td>${idText(row.job_id)}</td>`;
-    return `<td><div class="cell-title">${esc(auditNames[row.action] || row.action || '未知操作')}</div><div class="cell-secondary">${idText(row.id)}</div></td><td>${person(row)}</td><td><div>${esc(row.target_type || '—')}</div>${idText(row.target_id)}</td><td>${date(row.created_at)}</td><td><button class="text-button" data-detail="${id}">查看记录</button></td>`;
+    if (view === 'users') return [
+      `<div class="cell-title">${esc(row.name || '未填写昵称')}</div><div class="cell-secondary">${idText(row.id)}</div>`,
+      `${row.email ? `<div class="cell-contact">${esc(row.email)}</div><div class="cell-secondary">邮箱${row.email_verified_at ? '已验证' : '未验证'}</div>` : ''}${row.phone ? `<div class="cell-contact">${esc(row.phone)}</div><div class="cell-secondary">手机${row.phone_verified_at ? '已验证' : '未验证'}</div>` : ''}${!row.email && !row.phone ? '—' : ''}`,
+      `${badge(row.role)}<div class="cell-secondary"><span class="badge ${(row.account_status||row.status)==='banned'?'red':'green'}">${(row.account_status||row.status)==='banned'?'已封禁':'正常'}</span></div>`,
+      `${count(row.project_count)} / ${count(row.job_count)}`,
+      `${date(row.created_at)}`,
+      `<div class="row-actions"><button class="button compact" data-user-manage="${id}">管理用户</button><button class="text-button" data-detail="${id}">详情</button></div>`
+    ];
+    if (view === 'jobs') return [
+      `<div class="cell-title">${esc(adminTaskLabel(row))}</div><div class="cell-secondary">${idText(row.id)}</div>`,
+      `${person(row)}`,
+      `${badge(row.status)}`,
+      `<div>${esc(statuses[row.stage]?.[0] || row.stage || '—')}</div><div class="cell-secondary">执行 ${count(row.attempt)} 次</div>`,
+      `${date(row.created_at)}`,
+      `<div class="row-actions"><button class="text-button" data-detail="${id}">详情</button>${['queued', 'running'].includes(row.status) ? `<button class="text-button cancel" data-cancel="${id}">取消任务</button>` : ''}</div>`
+    ];
+    if (view === 'results') return [
+      `<div class="cell-title">${esc(row.title || '未命名成果')}</div><div class="cell-secondary">${idText(row.id)}</div>`,
+      `${person(row)}`,
+      `${esc(typeNames[row.type] || row.type || '—')}`,
+      `${idText(row.job_id)}`,
+      `${date(row.created_at)}`
+    ];
+    if (view === 'feedback') return [
+      `<div class="cell-content clamp">${esc(row.body)}</div><div class="cell-secondary">${idText(row.id)}</div>`,
+      `${person(row)}`,
+      `${esc(row.category || '未分类')}`,
+      `${badge(row.status || 'open')}`,
+      `${date(row.created_at)}`,
+      `<button class="text-button" data-feedback="${id}">处理反馈</button>`
+    ];
+    if (view === 'orders') return [
+      `<div class="cell-title">${esc(row.product_title || row.product_id || '—')}</div><div class="cell-secondary">${idText(row.id)}</div>`,
+      `${person(row)}`,
+      `<span class="cell-number">${orderAmount(row.amount_cents)}</span><div class="cell-secondary order-provider">${row.provider === 'wechat' ? '微信支付' : row.provider === 'alipay' ? '支付宝' : '—'}</div>`,
+      `<div class="transaction"><span>商户</span><span class="out-trade-no" aria-label="商户订单号">${transactionText(row.out_trade_no)}</span></div><div class="transaction"><span>平台</span><span class="provider-trade-no" aria-label="平台交易单号">${transactionText(row.provider_trade_no)}</span></div>`,
+      `${badge(row.status)}${row.provider&&row.status==='paid'?`<div><button class="text-button" data-manual-refund="${id}">退款记录</button></div>`:''}`,
+      `<div>${date(row.created_at)}</div><div class="cell-secondary">支付 ${date(row.paid_at)}</div>`
+    ];
+    if (view === 'usage') return [
+      `<div class="cell-title">${esc(row.model || '—')}</div><div class="cell-secondary">${esc(row.provider || '—')}</div>`,
+      `${person(row)}`,
+      `${count(row.input_tokens)} / ${count(row.output_tokens)}`,
+      `${badge(row.billable ? 'billable' : 'unbilled')}`,
+      `${date(row.created_at)}`,
+      `${idText(row.job_id)}`
+    ];
+    return [
+      `<div class="cell-title">${esc(auditNames[row.action] || row.action || '未知操作')}</div><div class="cell-secondary">${idText(row.id)}</div>`,
+      `${person(row)}`,
+      `<div>${esc(row.target_type || '—')}</div>${idText(row.target_id)}`,
+      `${date(row.created_at)}`,
+      `<button class="text-button" data-detail="${id}">查看记录</button>`
+    ];
   }
-  function table(view, items) { return `<div class="table-scroll"><table class="data-table"><caption class="visually-hidden">${paths[view][0]}</caption><thead><tr>${headers[view].map(title => `<th scope="col">${title}</th>`).join('')}</tr></thead><tbody>${items.map(row => `<tr ${view==='users'?`data-user-row="${esc(row.id)}"`:''}>${rowMarkup(view, row)}</tr>`).join('')}</tbody></table></div>`; }
+  function rowMarkup(view, row) {
+    return rowCells(view, row).map((cell, index) =>
+      `<td data-label="${headers[view][index]}"><div class="record-value">${cell}</div></td>`
+    ).join('');
+  }
+  function table(view, items) { return `<div class="table-scroll"><table class="data-table record-table"><caption class="visually-hidden">${paths[view][0]}</caption><thead><tr>${headers[view].map(title => `<th scope="col">${title}</th>`).join('')}</tr></thead><tbody>${items.map(row => `<tr ${view==='users'?`data-user-row="${esc(row.id)}"`:''}>${rowMarkup(view, row)}</tr>`).join('')}</tbody></table></div>`; }
   function listPage(view, data) {
     const query = queries[view], total = Number(data.total) || 0, pages = Math.max(1, Math.ceil(total / query.pageSize));
     const notice = view === 'orders' ? '订单金额以服务端记录为准，未支付订单不计入收入。' : view === 'usage' ? 'Token 来自模型实际返回的数据，缺失项显示「—」。计费标记不等于第三方账单或平台已收取费用。' : view === 'results' ? '这里展示成果元信息；正文与原件仍由所属用户在工作台管理。' : '';
-    return `${notice ? `<div class="page-notice">${icon('info')}<span>${notice}</span></div>` : ''}<section class="panel"><div class="table-toolbar"><form id="search-form" class="search-form" role="search"><div class="search-box">${icon('search')}<input id="admin-search" aria-label="搜索${paths[view][0]}" placeholder="${searchHints[view]}" maxlength="100" value="${esc(query.q)}"></div>${filters[view] ? `<select id="status-filter" class="filter-select" aria-label="${view === 'users' ? '用户身份' : '状态'}筛选"><option value="">${view === 'users' ? '全部身份' : '全部状态'}</option>${filters[view].map(status => `<option value="${status}" ${query.status === status ? 'selected' : ''}>${statuses[status][0]}</option>`).join('')}</select>` : ''}${view==='users'?`<select id="account-status-filter" class="filter-select" aria-label="账号状态筛选"><option value="">全部账号状态</option><option value="active" ${query.accountStatus==='active'?'selected':''}>正常使用</option><option value="banned" ${query.accountStatus==='banned'?'selected':''}>已封禁</option></select>`:''}<button class="button primary" type="submit">查询</button>${query.q || query.status || query.accountStatus ? '<button class="button" id="reset-search" type="button">重置</button>' : ''}</form><span class="table-summary">共 <b>${count(total)}</b> 条记录</span></div>${data.items.length ? table(view, data.items) : empty(query.q || query.status || query.accountStatus ? '没有找到匹配记录' : '暂无记录', query.q || query.status || query.accountStatus ? '试试其他关键词，或重置筛选条件。' : { users: '新注册账户将在这里显示。', jobs: '用户提交任务后，可在这里查看执行进度。', results: '任务完成并产生结果后，将显示成果记录。', feedback: '用户提交的反馈将在这里统一处理。', orders: '用户提交购买订单后，将在这里显示记录。', usage: '模型产生实际调用后，将显示用量记录。', audit: '管理员执行关键操作后，将留下操作记录。' }[view])}<div class="pagination"><span>每页 ${query.pageSize} 条${total ? ` · 第 ${(query.page - 1) * query.pageSize + 1}–${Math.min(query.page * query.pageSize, total)} 条` : ''}</span><div class="pagination-buttons"><button class="button compact" id="previous-page" ${query.page <= 1 ? 'disabled' : ''}>上一页</button><span>${query.page} / ${pages}</span><button class="button compact" id="next-page" ${query.page >= pages ? 'disabled' : ''}>下一页</button></div></div></section>`;
+    return `${notice ? `<div class="page-notice">${icon('info')}<span>${notice}</span></div>` : ''}<section class="panel"><div class="table-toolbar"><form id="search-form" class="search-form" role="search"><div class="search-box">${icon('search')}<input id="admin-search" aria-label="搜索${paths[view][0]}" placeholder="${searchHints[view]}" maxlength="100" value="${esc(query.q)}"></div>${filters[view] ? `<select id="status-filter" class="filter-select" aria-label="${view === 'users' ? '用户身份' : '状态'}筛选"><option value="">${view === 'users' ? '全部身份' : '全部状态'}</option>${filters[view].map(status => `<option value="${status}" ${query.status === status ? 'selected' : ''}>${statuses[status][0]}</option>`).join('')}</select>` : ''}${view==='users'?`<select id="account-status-filter" class="filter-select" aria-label="账号状态筛选"><option value="">全部账号状态</option><option value="active" ${query.accountStatus==='active'?'selected':''}>正常使用</option><option value="banned" ${query.accountStatus==='banned'?'selected':''}>已封禁</option></select>`:''}<button class="button primary" type="submit">查询</button>${query.q || query.status || query.accountStatus ? '<button class="button" id="reset-search" type="button">重置</button>' : ''}</form><span class="table-summary">共 <b>${count(total)}</b> 条记录</span></div>${data.items.length ? table(view, data.items) : empty(query.q || query.status || query.accountStatus ? '没有找到匹配记录' : '暂无记录', query.q || query.status || query.accountStatus ? '试试其他关键词，或重置筛选条件。' : { users: '新注册账户将在这里显示。', jobs: '用户提交任务后，可在这里查看执行进度。', results: '任务完成并产生结果后，将显示成果记录。', feedback: '用户提交的反馈将在这里统一处理。', orders: '用户提交购买订单后，将在这里显示记录。', usage: '模型产生实际调用后，将显示用量记录。', audit: '管理员执行关键操作后，将留下操作记录。' }[view])}<div class="pagination"><span><label class="page-size">每页 <select id="list-page-size" aria-label="每页条数">${[10,20,50].map(size=>`<option value="${size}" ${query.pageSize===size?'selected':''}>${size}</option>`).join('')}</select> 条</label>${total ? ` · 第 ${(query.page - 1) * query.pageSize + 1}–${Math.min(query.page * query.pageSize, total)} 条` : ''}</span><div class="pagination-buttons"><button class="button compact" id="previous-page" ${query.page <= 1 ? 'disabled' : ''}>上一页</button><span>${query.page} / ${pages}</span><button class="button compact" id="next-page" ${query.page >= pages ? 'disabled' : ''}>下一页</button></div></div></section>`;
   }
-  function serviceRow(label, name, enabled, enabledLabel = '已配置') { return `<div class="service-status-row"><span class="service-name">${icon(name)}${label}</span><span class="service-status ${enabled ? '' : 'off'}">${enabled ? enabledLabel : '未开放'}</span></div>`; }
-  function overviewPage(data) {
-    const m = data.metrics || {}, services = data.services || {}, days = Array.isArray(data.daily) ? data.daily : [], recent = Array.isArray(data.recentJobs) ? data.recentJobs.slice(0, 6) : [];
-    const max = Math.max(1, ...days.flatMap(day => [Number(day.users) || 0, Number(day.jobs) || 0]));
-    const cards = [['累计用户', m.users, `研究项目 ${count(m.projects)} 个`, 'users', 'users', ''], ['处理任务', m.jobs, `已完成 ${count(m.completed)} 个`, 'task', 'jobs', 'mint'], ['研究成果', m.results, `已上传原件 ${count(m.files)} 份`, 'file', 'results', 'lavender'], ['待完成反馈', m.feedbackOpen, '待处理与处理中', 'message', 'feedback', 'amber']];
-    return `<div class="metrics-grid">${cards.map(([label, value, foot, glyph, view, color]) => `<article class="metric-card ${color}"><div class="metric-top"><span>${label}</span><span class="metric-icon">${icon(glyph)}</span></div><strong class="metric-number">${count(value)}</strong><div class="metric-foot"><span>${foot}</span><a href="#${view}" data-view="${view}" aria-label="查看${paths[view][0]}">查看 →</a></div></article>`).join('')}</div>${revenueOverview(data.revenue)}<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>近 7 天活动</h2><p>新增用户与新建任务，按日统计</p></div><div class="chart-legend"><span><i></i>用户</span><span><i class="mint"></i>任务</span></div></div><div class="trend-chart" role="img" aria-label="${esc(days.map(day => `${day.date}：新增用户 ${count(day.users)}，任务 ${count(day.jobs)}`).join('；') || '暂无趋势数据')}"><div class="trend-columns">${days.map(day => `<div class="trend-day" title="${esc(day.date)} · 用户 ${count(day.users)} · 任务 ${count(day.jobs)}"><i class="trend-bar" style="height:${Math.max(0, Number(day.users) || 0) / max * 92}%"></i><i class="trend-bar mint" style="height:${Math.max(0, Number(day.jobs) || 0) / max * 92}%"></i></div>`).join('')}</div><div class="trend-labels">${days.map(day => `<span>${esc(String(day.date).slice(5).replace('-', '/'))}</span>`).join('')}</div>${!days.some(day => Number(day.users) || Number(day.jobs)) ? '<div class="trend-empty">这段时间还没有新增活动</div>' : ''}</div><div class="queue-strip"><span>排队中 <b>${count(m.queued)}</b></span><span>执行中 <b>${count(m.running)}</b></span><span>失败 <b>${count(m.failed)}</b></span></div></section><section class="panel"><div class="panel-heading"><h2>服务状态</h2><a href="#settings" data-view="settings" class="text-button">查看设置 →</a></div><div class="service-status-list">${serviceRow('AI 模型', 'ai', services.ai, '可用')}${serviceRow('邮箱验证码', 'mail', services.email)}${serviceRow('短信验证码', 'phone', services.sms)}${serviceRow('在线支付', 'order', services.payment, '已开放')}</div><div class="storage-strip"><span>原件存储 <b>${storageName(services.storage)}</b></span><span>${bytes(m.storageBytes)}</span></div></section></div><section class="panel"><div class="panel-heading"><div><h2>最近任务</h2><p>最新提交的服务任务</p></div><a href="#jobs" data-view="jobs" class="text-button">全部任务 →</a></div>${recent.length ? `<div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">任务</th><th scope="col">所属用户</th><th scope="col">状态</th><th scope="col">提交时间</th></tr></thead><tbody>${recent.map(row => `<tr><td><div class="cell-title">${esc(adminTaskLabel(row))}</div><div class="cell-secondary">${idText(row.id)}</div></td><td>${person(row)}</td><td>${badge(row.status)}</td><td>${date(row.created_at)}</td></tr>`).join('')}</tbody></table></div>` : empty('还没有提交任务', '真实任务开始执行后，将在这里展示状态。')}</section>`;
-  }
+  function serviceRow(label, name, enabled, enabledLabel = '已配置') { return `<div class="service-status-row"><span class="service-name">${icon(name)}${label}</span><span class="service-status ${enabled ? '' : 'off'}">${enabled == null ? '—' : enabled ? enabledLabel : '未开放'}</span></div>`; }
   function storageName(provider) { return provider === 'aliyun_oss' ? '阿里云 OSS' : provider === 'local_server_sqlite' ? '服务端存储' : esc(provider || '未配置'); }
   function paymentChannelControl(provider, data = {}, encryptionReady = false) {
     const spec = paymentProviders[provider], enabled = data.enabled === true, configured = data.configured === true;
@@ -301,30 +408,43 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     openDialog('支付配置尚未保存', '<p class="dialog-copy">离开将丢弃当前未保存的服务计价、渠道或商品修改。已保存的配置不受影响。</p><div class="dialog-actions"><button class="button" data-dialog-close>继续编辑</button><button class="button danger-solid" id="discard-payment-changes">放弃修改并离开</button></div>');
     $('#discard-payment-changes').onclick = () => { paymentBaselines.clear(); closeDialog(); action(); };
   }
-  async function loadView(view = currentView, { quiet = false, preserve = false } = {}) {
+  async function loadView(view = currentView, { quiet = false, preserve = false, days = overviewDays } = {}) {
+    if (quiet && view === 'overview' && (overviewPending !== null || doc.activeElement?.closest('.activity-targets'))) return;
     if (!authorized || quiet&&view==='monitoring'&&monitoringRequestTicket!==null) return;
     creditCodePage?.dispose();creditCodePage=null;
+    if (view !== currentView) {
+      doc.documentElement.scrollTop = 0;
+      $('#admin-content').focus({preventScroll:true});
+    }
     currentView = view; const ticket = ++generation;
+    if (view === 'overview') {
+      overviewPending = ticket;
+      if (preserve) $('.activity-panel')?.setAttribute('aria-busy','true');
+    }
     if(view==='monitoring')monitoringRequestTicket=ticket;
     navigation();
     if (!quiet&&!preserve) { currentData = null; loadedAt = ''; $('#admin-content').innerHTML = heading(view) + loading(); }
     if(preserve&&$('#monitor-history-loading'))$('#monitor-history-loading').hidden=false;
     try {
       const query = queries[view];
-      const suffix = view==='monitoring'?(monitoringRange==='1h'?'':'?range='+monitoringRange):view==='revenue'?'?'+revenueQueryString(revenueQuery):query ? '?' + new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), ...(query.q ? { q: query.q } : {}), ...(query.status ? { status: query.status } : {}), ...(view==='users'&&query.accountStatus?{accountStatus:query.accountStatus}:{}) }) : '';
+      const suffix = view==='overview' ? (days===30 ? '?days=30' : '') : view==='monitoring'?(monitoringRange==='1h'?'':'?range='+monitoringRange):view==='revenue'?'?'+revenueQueryString(revenueQuery):query ? '?' + new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), ...(query.q ? { q: query.q } : {}), ...(query.status ? { status: query.status } : {}), ...(view==='users'&&query.accountStatus?{accountStatus:query.accountStatus}:{}) }) : '';
       const data = await request('/admin/' + view + suffix);
       if (!authorized || ticket !== generation) return;
       if(view==='monitoring'&&data.historyMeta&&data.historyMeta.range!==monitoringRange)throw Error('历史数据时间范围不一致，请重新选择。');
       if(view==='revenue'&&!revenueDataValid(data))throw new Error('收益数据格式不完整，请刷新后重试。');
       if(view==='revenue'){revenueQuery.page=data.page;revenueQuery.pageSize=data.pageSize;}
       if (query && !Array.isArray(data.items)) throw new Error('返回的数据格式不正确，请重试。');
-      if (quiet && (doc.activeElement?.closest('#search-form, #model-form, #monitoring-form, .monitor-data') || $('#monitoring-form')?.dataset.dirty === 'true' || $('.monitor-data')?.open || $('#admin-dialog').open || paymentsHaveWork() || agentHasWork() || imageHasWork())) return;
+      if (quiet && (doc.activeElement?.closest('.activity-targets, .record-table, #list-page-size, #search-form, #model-form, #monitoring-form, .monitor-data') || $('#monitoring-form')?.dataset.dirty === 'true' || $('.monitor-data')?.open || $('#admin-dialog').open || paymentsHaveWork() || agentHasWork() || imageHasWork())) return;
       if (query && Number.isInteger(data.page) && data.page > 0) query.page = data.page;
       if (query && query.page > Math.max(1, Math.ceil((Number(data.total) || 0) / query.pageSize))) { query.page = Math.max(1, Math.ceil((Number(data.total) || 0) / query.pageSize)); await loadView(view); return; }
+      if (view === 'overview') overviewDays = days;
       const focusedRange=doc.activeElement?.dataset?.monitorRange;
+      const restoreTrendFocus = preserve || (quiet && doc.activeElement?.matches('[data-days]'));
       if(view==='monitoring')loadedMonitoringRange=monitoringRange;
-      currentData = data; loadedAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-      $('#admin-content').innerHTML = heading(view) + (view === 'overview' ? overviewPage(data) : view==='credit-codes'?'<div data-admin-credit-codes></div>':view==='revenue'?revenuePage(data):view === 'monitoring' ? monitoringPage(data,{range:monitoringRange}) : view === 'settings' ? settingsPage(data) + manualSettingsPanel(data.userManualUrl) + agentSettingsPanel(data.agent) + researchImagesPanel(data.researchImages) : view === 'payments' ? paymentsPage(data) : listPage(view, data));
+      currentData = data; loadedAt = new Date().toLocaleTimeString('zh-CN', { timeZone:'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false });
+      $('#admin-content').innerHTML = heading(view) + (view === 'overview' ? overviewPage(data, overviewDays, {icon, count, paths, serviceRow, storageName, bytes, esc, badge, date, empty}) : view==='credit-codes'?'<div data-admin-credit-codes></div>':view==='revenue'?revenuePage(data):view === 'monitoring' ? monitoringPage(data,{range:monitoringRange}) : view === 'settings' ? settingsPage(data) + manualSettingsPanel(data.userManualUrl) + agentSettingsPanel(data.agent) + researchImagesPanel(data.researchImages) : view === 'payments' ? paymentsPage(data) : listPage(view, data));
+      sectionLinks(view);
+      if (view==='overview' && restoreTrendFocus) $(`[data-days="${days}"]`)?.focus({preventScroll:true});
       if(view==='monitoring'&&['1h','6h','24h'].includes(focusedRange))$('[data-monitor-range="'+focusedRange+'"]')?.focus({preventScroll:true});
       if(view==='credit-codes')creditCodePage=mountAdminCreditCodes({container:$('#admin-content [data-admin-credit-codes]'),data,actorId:user.id,request,isCurrent:()=>authorized&&ticket===generation&&currentView==='credit-codes',toast,openDialog,closeDialog});
       if (view === 'payments') rememberPaymentForms();
@@ -335,6 +455,10 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
       currentData = null;
       $('#admin-content').innerHTML = heading(view) + `<section class="panel">${empty('数据暂时无法加载', error.message, true)}</section>`;
     }finally{
+      if (overviewPending===ticket) {
+        overviewPending=null;
+        $('.activity-panel')?.removeAttribute('aria-busy');
+      }
       if(monitoringRequestTicket===ticket)monitoringRequestTicket=null;
       if(authorized&&ticket===generation&&$('#monitor-history-loading'))$('#monitor-history-loading').hidden=true;
     }
@@ -394,7 +518,7 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
   }
   function editFeedback(id) {
     const row = findRow(id); if (!row) return;
-    const token = openDialog('处理用户反馈', details([['提交用户', row.user_name], ['联系方式', row.user_email || row.user_phone || '未填写'], ['反馈分类', row.category], ['提交时间', date(row.created_at)]]) + `<div class="detail-block">${esc(row.body)}</div><form id="feedback-form"><div class="dialog-field"><label for="feedback-status">处理状态</label><select id="feedback-status">${filters.feedback.map(status => `<option value="${status}" ${status === (row.status || 'open') ? 'selected' : ''}>${statuses[status][0]}</option>`).join('')}</select></div><div class="dialog-field"><label for="feedback-note">处理备注</label><textarea id="feedback-note" maxlength="2000" rows="4" placeholder="记录处理进展或解决方式">${esc(row.note || '')}</textarea></div><p class="settings-note">备注仅用于管理记录，不会自动发送邮件或短信。订单退款、权益调整及个人信息请求须另行核对处理；变更反馈状态不会执行退款、注销或删除。</p><p class="form-error" id="feedback-error" role="alert" hidden></p><div class="dialog-actions"><button class="button" type="button" data-dialog-close>返回</button><button class="button primary" id="save-feedback" type="submit">保存处理</button></div></form>`);
+    const token = openDialog('处理用户反馈', details([['提交用户', row.user_name], ['联系方式', row.user_email || row.user_phone || '未填写'], ['反馈分类', row.category], ['提交时间', date(row.created_at)]]) + `<div class="detail-block">${esc(row.body)}</div><form id="feedback-form"><div class="dialog-field"><label for="feedback-status">处理状态</label><select id="feedback-status">${feedbackStates.map(status => `<option value="${status}" ${status === (row.status || 'open') ? 'selected' : ''}>${statuses[status][0]}</option>`).join('')}</select></div><div class="dialog-field"><label for="feedback-note">处理备注</label><textarea id="feedback-note" maxlength="2000" rows="4" placeholder="记录处理进展或解决方式">${esc(row.note || '')}</textarea></div><p class="settings-note">备注仅用于管理记录，不会自动发送邮件或短信。订单退款、权益调整及个人信息请求须另行核对处理；变更反馈状态不会执行退款、注销或删除。</p><p class="form-error" id="feedback-error" role="alert" hidden></p><div class="dialog-actions"><button class="button" type="button" data-dialog-close>返回</button><button class="button primary" id="save-feedback" type="submit">保存处理</button></div></form>`);
     $('#feedback-form').onsubmit = async event => {
       event.preventDefault(); const button = $('#save-feedback'), ticket = generation;
       if (button.disabled) return;
@@ -615,13 +739,42 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
   $('#admin-content').addEventListener('input',event=>{const form=event.target.closest('#monitoring-form');if(form){form.dataset.dirty='true';form.querySelector('[data-monitor-dirty]').hidden=false;}});
   $('#admin-content').addEventListener('change',event=>{const form=event.target.closest('#monitoring-form');if(form){form.dataset.dirty='true';form.querySelector('[data-monitor-dirty]').hidden=false;}});
   $('#admin-app').addEventListener('click', event => {
+    if (authorized && event.target.closest('#menu-toggle')) {
+      $('#admin-app').classList.add('nav-open');
+      $('#sidebar-backdrop').hidden = false;
+      $('#menu-toggle').setAttribute('aria-expanded','true');
+      $('.admin-main').inert = true;
+      $('#admin-navigation [aria-current]')?.focus();
+      return;
+    }
+    const jump = event.target.closest('[data-jump]');
+    if (authorized && jump) {
+      const target = doc.getElementById(jump.dataset.jump);
+      target?.scrollIntoView?.({block:'start'});
+      target?.focus({preventScroll:true});
+      return;
+    }
+    const periodButton = event.target.closest('[data-days]');
+    if (authorized && currentView === 'overview' && periodButton) {
+      const days = Number(periodButton.dataset.days);
+      if ([7,30].includes(days) && !$('.activity-panel[aria-busy=true]') && days !== overviewDays)
+        void loadView('overview', {preserve:true, days});
+      return;
+    }
     const monitorRangeButton=event.target.closest('[data-monitor-range]');
     if(monitorRangeButton&&authorized&&currentView==='monitoring'){
       const next=monitorRangeButton.dataset.monitorRange;if(['1h','6h','24h'].includes(next)&&next!==monitoringRange)guardPayments(()=>{monitoringRange=next;void loadView('monitoring',{preserve:true});});return;
     }
 
     const link = event.target.closest('[data-view]');
-    if (link) { event.preventDefault(); navigateView(link.dataset.view); return; }
+    if (link) {
+      event.preventDefault();
+      if (authorized && currentView === 'overview' && link.hasAttribute('data-filter') && queries[link.dataset.view]) {
+        Object.assign(queries[link.dataset.view], {page:1, q:link.dataset.job || '', status:link.dataset.filter, accountStatus:''});
+      }
+      navigateView(link.dataset.view);
+      return;
+    }
     if (!authorized) return;
     if (event.target.closest('#refresh-view, #retry-view')) { guardPayments(() => loadView()); return; }
     if(currentView==='revenue'){
@@ -664,7 +817,18 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
   $('#admin-content').addEventListener('keydown',event=>{const day=event.target.closest('[data-revenue-day]');if(day&&['Enter',' '].includes(event.key)){event.preventDefault();day.dispatchEvent(new win.MouseEvent('click',{bubbles:true}));}});
   $('#admin-content').addEventListener('change',event=>{if(event.target.matches('#revenue-filter [name=range]')){const custom=$('[data-revenue-custom]'),hidden=event.target.value!=='custom';custom.hidden=hidden;custom.querySelectorAll('input').forEach(input=>input.disabled=hidden);}});
   $('#admin-content').addEventListener('change', event => { if (event.target.matches('[data-payment-toggle]')) void togglePaymentChannel(event.target); if(event.target.matches('[data-tool-billing-mode]')||event.target.closest('form[data-tool-billing-form]'))updateToolBillingCost(event.target.closest('form')); if (event.target.matches('[data-billing-mode]')) updateBillingCost(event.target.closest('form')); if (event.target.matches('[name="bundleKey"], [name="membershipKey"]')) { const prefix = event.target.name === 'bundleKey' ? 'bundle' : 'membership', row = event.target.closest(`[data-${prefix}-row]`), title = row?.querySelector(`[name="${prefix}Title"]`); if (title && !title.value.trim()) title.value = literatureBillingTitle(event.target.value)||allBillableServices().find(service => service.key === event.target.value)?.title || ''; if (row) {const form=event.target.closest('form');row.querySelector('[data-quantity-label]').textContent=itemQuotaLabel(form.dataset.paymentProduct,event.target.value);refreshPaymentDirty(form);} } });
-  $('#menu-toggle').onclick = () => { const open = $('#admin-app').classList.toggle('nav-open'); $('#sidebar-backdrop').hidden = !open; $('#menu-toggle').setAttribute('aria-expanded', String(open)); };
+  $('#admin-content').addEventListener('change', event => {
+    if (event.target.id !== 'list-page-size' || !authorized || !queries[currentView]) return;
+    const pageSize = Number(event.target.value);
+    if (![10,20,50].includes(pageSize)) return;
+    Object.assign(queries[currentView], {pageSize, page:1});
+    void loadView();
+  });
+  $('#close-menu').onclick = closeMenu;
+  doc.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !$('#admin-dialog').open && !$('#sidebar-backdrop').hidden) closeMenu();
+  });
+  win.matchMedia?.('(min-width: 901px)').addEventListener?.('change', closeMenu);
   $('#sidebar-backdrop').onclick = closeMenu;
   $('#dialog-close').onclick = closeDialog;
   $('#admin-dialog').addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });

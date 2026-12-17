@@ -212,6 +212,47 @@ test('overview and list metadata come from persisted data without exposing docum
   assert.equal((await f.request('/api/admin/results?status=completed',{cookie:admin.cookie})).status,400);
 });
 
+test('overview drill-downs count transitional jobs and unresolved feedback before paginating',async t=>{
+  const f=await fixture(t),admin=await f.register(),user=f.seedUser('分组筛选',1),at=timestamp();
+  const get=path=>f.request('/api/admin/'+path,{cookie:admin.cookie});
+  for(const status of ['preparing','queued','running','cancelling','completed','cancelled','failed']){
+    f.job(user,status,'job-'+status);
+  }
+  for(const status of ['default','open','processing','resolved']){
+    f.db.prepare('INSERT INTO feedback VALUES(?,?,?,?,?)').run('fb-'+status,user,'建议','内容 '+status,at);
+    if(status!=='default'){
+      f.db.prepare('INSERT INTO feedback_management(feedback_id,status,updated_by,updated_at) VALUES(?,?,?,?)')
+        .run('fb-'+status,status,admin.value.user.id,at);
+    }
+  }
+  const {metrics}=(await get('overview')).value;
+  for(const [path,total,ids] of [
+    ['jobs?status=waiting',metrics.queued,['job-preparing','job-queued']],
+    ['jobs?status=active',metrics.running,['job-cancelling','job-running']],
+    ['feedback?status=unresolved',metrics.feedbackOpen,['fb-default','fb-open','fb-processing']],
+  ]){
+    assert.equal(total,ids.length);
+    const seen=[];
+    for(let page=1;page<=total;page++){
+      const result=await get(path+'&pageSize=1&page='+page);
+      assert.equal(result.status,200);
+      assert.equal(result.value.total,total);
+      assert.equal(result.value.items.length,1);
+      seen.push(result.value.items[0].id);
+    }
+    assert.deepEqual(seen.sort(),ids);
+  }
+  assert.equal((await get('jobs?status=queued')).value.total,1);
+  assert.equal((await get('jobs?status=active&q=job-cancelling')).value.total,1);
+  assert.equal((await get('feedback?status=open')).value.total,2);
+  assert.equal((await get('feedback?status=unresolved&q=resolved')).value.total,0);
+  for(const path of ['jobs?status=unresolved','jobs?status=constructor','jobs?status=waiting&status=queued',
+    'feedback?status=active','feedback?status=waiting','users?status=active','orders?status=waiting','usage?status=unresolved']){
+    assert.equal((await get(path)).status,400,path);
+  }
+  assert.equal((await f.request('/api/admin/feedback/fb-default',{cookie:admin.cookie,data:{status:'unresolved',note:''}})).status,400);
+});
+
 test('admin cancels only active jobs, handles competing cancellation and writes an audit record once',async t=>{
   const f=await fixture(t),admin=await f.register();
   const id=admin.value.user.id;
