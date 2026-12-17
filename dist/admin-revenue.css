@@ -12,71 +12,110 @@
  .revenue-mini-grid>div{gap:5px}
  .revenue-mini-grid strong{font-size:14px}
 }
-.revenue-page{color:#263d5c;min-width:0}
-.revenue-filter{padding:21px 24px;margin-bottom:20px}
+.revenue-page{color:var(--text);min-width:0}
+.revenue-filter{padding:20px 22px;margin-bottom:var(--gap)}
 .revenue-filter-fields{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
-.revenue-filter label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:9px;min-width:150px;flex:1}
+.revenue-filter label{font-size:13px;color:var(--text);display:flex;flex-direction:column;gap:8px;min-width:150px;flex:1}
 .revenue-filter :is(select,input){width:100%;min-width:0;min-height:38px}
-.revenue-custom{display:flex;gap:12px;flex:2}
+.revenue-custom{display:flex;gap:12px;flex:2;flex-wrap:wrap}
 .revenue-custom[hidden]{display:none}
 .revenue-filter-actions{display:flex;gap:9px;align-items:center;padding-bottom:1px}
-.revenue-filter>p{font-size:12px;color:var(--muted);margin:15px 0 0;line-height:1.8}
+.revenue-filter>p{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.7}
 .revenue-filter .form-error{display:block;margin:12px 0 0}
 .revenue-filter [hidden]{display:none}
-.revenue-data-note{padding:13px 17px;border:1px solid #f1e2c4;background:#fffbf2;color:#876c3f;font-size:12px;line-height:1.9;border-radius:10px;margin:0 0 18px}
-.revenue-data-note a{color:#426fc3;margin-left:12px}
-.revenue-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px;margin-bottom:18px}
-.revenue-metric{background:#fff;border:1px solid #e1e9f5;border-radius:12px;padding:22px;min-width:0}
-.revenue-metric>span{font-size:12px;color:var(--muted)}
-.revenue-metric>strong{display:block;font-size:29px;font-weight:650;letter-spacing:-.6px;font-variant-numeric:tabular-nums;color:#2d4f7a;margin:14px 0;overflow-wrap:anywhere}
-.revenue-metric>p{font-size:12px;color:var(--muted);line-height:1.8;margin:0}
-.revenue-metric.primary{background:#edf4ff;border-color:#d4e3ff}
-.revenue-metric.primary :is(span,p){color:#405e8e}
-.revenue-metric.primary>strong{color:var(--blue)}
-.revenue-running{display:flex;justify-content:space-between;align-items:center;padding:16px 23px;margin-bottom:22px;gap:20px}
-.revenue-running>span{font-size:12px;color:var(--muted)}
-.revenue-running>div{display:flex;gap:28px;flex-wrap:wrap}
-.revenue-running p{font-size:12px;color:var(--muted);margin:0}
-.revenue-running b{color:#4b6c95;font-size:12px;font-weight:600;margin-left:12px;font-variant-numeric:tabular-nums}
-.revenue-top-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);gap:20px;margin-bottom:20px}
-.revenue-bottom-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:20px;margin-bottom:20px}
+.revenue-data-note{padding:13px 17px;border:1px solid color-mix(in srgb,var(--amber) 35%,var(--amber-soft));background:var(--amber-soft);color:var(--amber);font-size:13px;line-height:1.9;border-radius:10px;margin:0 0 var(--gap)}
+.revenue-data-note a{display:inline-block;color:var(--blue);margin-left:12px}
+.revenue-data-note a:hover{text-decoration:underline;text-underline-offset:3px}
+.revenue-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}
+.revenue-metric{background:var(--panel);border:1px solid var(--border);border-radius:15px;padding:18px 22px;min-width:0}
+.revenue-metric>span{font-size:14px;font-weight:500;color:var(--text)}
+.revenue-metric>strong{display:block;font-size:clamp(26px,2.2vw,34px);line-height:1.22;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink);margin:12px 0 5px;overflow-wrap:anywhere}
+.revenue-metric>p{font-size:13px;color:var(--muted);line-height:1.6;margin:0}
+.revenue-metric.primary{
+  background:var(--primary);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--primary) 75%,var(--selected)),var(--primary));
+  border-color:var(--primary);
+}
+.revenue-metric.primary :is(span,p,strong){color:var(--on-primary)}
+.revenue-running{display:flex;justify-content:space-between;align-items:center;padding:15px 22px;margin-bottom:var(--gap);gap:16px;flex-wrap:wrap}
+.revenue-running>span{font-size:13px;color:var(--muted)}
+.revenue-running>div{display:flex;gap:22px;flex-wrap:wrap}
+.revenue-running p{font-size:13px;color:var(--text);margin:0}
+.revenue-running b{color:var(--ink);font-size:14px;font-weight:600;margin-left:9px;font-variant-numeric:tabular-nums}
+.revenue-top-grid,.revenue-bottom-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr);gap:var(--gap);margin-bottom:var(--gap)}
 .revenue-page .panel{min-width:0}
 .revenue-page .panel-heading{gap:15px}
 .revenue-page .panel-heading p{line-height:1.7}
-.revenue-comparison{text-align:right;font-size:12px;font-weight:600;color:#4472bb;white-space:nowrap}
+.revenue-comparison{text-align:right;font-size:14px;font-weight:600;color:var(--blue);white-space:nowrap}
 .revenue-comparison small{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:8px}
-.revenue-chart{padding:13px 20px 14px}
-.revenue-chart svg{display:block;width:100%;height:auto;min-height:170px}
-.revenue-chart-grid line{stroke:#e8eef6;stroke-width:1;stroke-dasharray:4 4}
-.revenue-chart :is(text){font-size:12px;fill:#91a1b6;font-family:inherit}
-.revenue-bars rect{fill:#6d98ee}
+.revenue-chart{padding:10px 24px 20px 42px;container-type:inline-size}
+.revenue-chart svg{display:block;width:100%;height:auto;min-height:170px;overflow:visible}
+.revenue-chart-grid line{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.revenue-chart text{font-size:14px;fill:var(--muted);font-family:inherit;font-variant-numeric:tabular-nums}
+.revenue-bars rect{fill:var(--blue)}
 .revenue-bars g{cursor:pointer}
 .revenue-bars .revenue-hit{fill:transparent}
-.revenue-bars g:hover>rect:not(.revenue-hit),.revenue-bars g:focus>rect:not(.revenue-hit){fill:#3268cd}
-.revenue-bars g:focus{outline:1px solid #3268cd}
+.revenue-bars :is(g:hover,g:focus-visible)>rect:not(.revenue-hit){fill:var(--green)}
+.revenue-bars :is(g:hover,g:focus-visible)>.revenue-hit{fill:var(--green);fill-opacity:.1}
+.revenue-bars g:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+/* Scale text with the fixed SVG viewBox so axis labels stay legible on narrow cards. */
+@container (max-width:840px){.revenue-chart text{font-size:17px}}
+@container (max-width:680px){.revenue-chart text{font-size:21px}}
+@container (max-width:530px){
+ .revenue-chart svg{--plot-scale:1.3}
+ .revenue-chart text{font-size:26px}
+ /* Stretch just the 180-unit plot around its midpoint, keeping text undistorted. */
+ .revenue-chart-grid line,.revenue-bars{transform-origin:50% 108px;transform:scaleY(var(--plot-scale))}
+ .revenue-chart-grid text{transform:translateY(calc(var(--tick) * (var(--plot-scale) - 1)))}
+ .revenue-chart-grid text:nth-of-type(1){--tick:-90px}
+ .revenue-chart-grid text:nth-of-type(2){--tick:-30px}
+ .revenue-chart-grid text:nth-of-type(3){--tick:30px}
+ .revenue-chart-grid text:nth-of-type(4){--tick:90px}
+ .revenue-chart-labels{transform:translateY(calc(90px * (var(--plot-scale) - 1) + 20px))}
+}
+@container (max-width:420px){
+ .revenue-chart svg{--plot-scale:1.6}
+ .revenue-chart text{font-size:33px}
+}
+@container (max-width:325px){
+ .revenue-chart svg{--plot-scale:2}
+ .revenue-chart text{font-size:43px}
+ .revenue-chart-labels text:not(:first-child,:last-child,:nth-child(3):nth-last-child(n+3)){display:none}
+ .revenue-chart-labels text:last-child:not(:only-child){text-anchor:end}
+}
+@container (max-width:230px){.revenue-chart text{font-size:50px}}
+/* Compensate for the 1000-unit viewBox when CSS typed arithmetic is available. */
+@supports (font-size:calc(12px * 1000px / 100cqi)){
+ .revenue-chart text{font-size:calc(12px * 1000px / 100cqi)}
+}
+@container (max-width:420px){
+ .revenue-chart-labels{transform:translateY(calc(90px * (var(--plot-scale) - 1) + 64px))}
+}
 .revenue-breakdown{padding:0 24px 20px}
-.revenue-breakdown-row{margin:8px 0 23px}
+.revenue-breakdown-row{margin:8px 0 23px;--channel:var(--blue)}
 .revenue-breakdown-row:last-child{margin-bottom:4px}
-.revenue-breakdown-row>div:first-child{display:flex;align-items:center;gap:8px;font-size:12px}
-.revenue-breakdown-row b{font-weight:500;color:var(--muted)}
-.revenue-breakdown-row strong{margin-left:auto;color:#3d608d;font-size:12px;font-variant-numeric:tabular-nums}
-.revenue-dot{width:8px;height:8px;background:#799ce5;border-radius:3px;flex:none}
-.revenue-dot.wechat{background:#69bb9a}
-.revenue-dot.alipay{background:#6c9eeb}
-.revenue-dot.bundle{background:#a09ae0}
-.revenue-dot.credits{background:#e2b778}
-.revenue-progress{height:5px;border-radius:4px;background:#edf2f8;margin:11px 0 8px;overflow:hidden}
-.revenue-progress>i{height:100%;display:block;border-radius:4px;background:#7d9ee0}
+.revenue-breakdown-row>div:first-child{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.revenue-breakdown-row b{font-weight:500;color:var(--text)}
+.revenue-breakdown-row strong{margin-left:auto;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.revenue-breakdown-row:has(.wechat){--channel:var(--green)}
+.revenue-breakdown-row:has(.bundle){--channel:var(--purple)}
+.revenue-breakdown-row:has(.credits){--channel:var(--amber)}
+.revenue-breakdown-row:has(.other){--channel:var(--muted)}
+.revenue-dot{width:8px;height:8px;background:var(--channel);border-radius:50%;flex:none}
+.revenue-progress{height:6px;border-radius:4px;background:var(--line);margin:11px 0 8px;overflow:hidden}
+.revenue-progress>i{height:100%;display:block;border-radius:4px;background:var(--channel)}
 .revenue-breakdown-row small{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
 .revenue-product-title{max-width:300px;overflow-wrap:anywhere;white-space:normal!important;line-height:1.7}
 .revenue-empty{display:flex;align-items:center;justify-content:center;min-height:210px;padding:28px;color:var(--muted);font-size:12px;text-align:center}
 .revenue-count{font-size:12px;font-weight:400;color:var(--muted);margin-left:9px}
-.revenue-orders{margin-bottom:20px}
+.revenue-orders{margin-bottom:var(--gap)}
 .revenue-orders small{font-size:12px;color:var(--muted)}
 .revenue-basis{padding:19px 24px}
-.revenue-basis summary{color:var(--muted);font-size:12px;cursor:pointer}
-.revenue-basis p{font-size:12px;color:var(--muted);line-height:1.9;max-width:1100px;margin:15px 0 0}
-.revenue-page .cell-number{font-variant-numeric:tabular-nums;white-space:nowrap}
+.revenue-basis summary{color:var(--text);font-size:13px;cursor:pointer}
+.revenue-basis summary:hover,.revenue-basis[open] summary{color:var(--blue)}
+.revenue-basis p{font-size:13px;color:var(--muted);line-height:1.9;max-width:1100px;margin:15px 0 0}
+.revenue-page .cell-number{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;color:var(--ink)}
+.revenue-bottom-grid .data-table :is(th,td):nth-child(n+3),.revenue-orders .data-table :is(th,td):nth-child(4){text-align:right}
 
 @media(max-width:1180px){.revenue-top-grid,.revenue-bottom-grid{grid-template-columns:1fr}
 .revenue-top-grid>.panel:nth-child(2) .revenue-breakdown,.revenue-bottom-grid>.panel:nth-child(2) .revenue-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 30px}
@@ -94,9 +133,9 @@
 .revenue-custom{flex-basis:100%}
 .revenue-filter-actions{width:100%}
 .revenue-filter-actions .button{flex:1}
-.revenue-comparison{white-space:normal;font-size:12px}
+.revenue-comparison{white-space:normal;font-size:13px;text-align:left}
 .revenue-comparison small{font-size:12px}
-.revenue-chart{padding:6px}
+.revenue-chart{padding:0 22px 4px 68px}
 .revenue-running>div{gap:14px}
 .revenue-running p{display:flex;flex-direction:column;gap:6px}
 .revenue-running b{margin:0}

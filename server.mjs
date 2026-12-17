@@ -76,11 +76,15 @@ const server=http.createServer(async(req,res)=>{
       const user=sessionUser(db,req,config.ownerEmail);
       if(!user){res.writeHead(302,{...headers,Location:'/auth.html?mode=login&next=%2Fadmin.html'}).end();return;}
       if(user.role!=='admin'){
-        const body='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>无访问权限 · PaperKnow</title><link rel="stylesheet" href="/auth.css"><body><main style="max-width:560px;margin:12vh auto;padding:32px;background:#fff;border-radius:20px"><h1>此页面仅对管理员开放</h1><p>当前账户没有管理权限，请返回工作台继续使用。</p><p><a href="/workspace.html#home">返回工作台 →</a></p><p>如果你是指定管理员，请先完成邮箱验证。</p><a href="/auth.html?mode=login&method=code&verify=1&next=%2Fadmin.html">使用邮箱验证码登录</a></main></body></html>';
+        const body='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>无访问权限 · PaperKnow</title><link rel="stylesheet" href="/admin.css"><body class="access-gate"><main class="panel access-denied"><h1>此页面仅对管理员开放</h1><p>当前账户没有管理权限，请返回工作台继续使用。</p><a class="button primary" href="/workspace.html#home">返回工作台 →</a><p>如果你是指定管理员，请先完成邮箱验证。</p><a class="text-button" href="/auth.html?mode=login&method=code&verify=1&next=%2Fadmin.html">使用邮箱验证码登录</a></main></body></html>';
         res.writeHead(403,{...headers,'Content-Type':'text/html; charset=utf-8'}).end(req.method==='HEAD'?undefined:body);return;
       }
     }
-    const body=await readFile(file);
+    let body=await readFile(file);
+    // Match the admin sign-in theme before the deferred authentication module loads.
+    if(file===resolve(root,'auth.html') && /^admin\.paperknow\.cn(?::[0-9]+)?$/i.test(req.headers.host)){
+      body=Buffer.from(body.toString('utf8').replace('<html lang="zh-CN">','<html lang="zh-CN" class="admin-signin">'));
+    }
     if(path==='/'||publicPath||['/robots.txt','/sitemap.xml','/llms.txt'].includes(path)||['.css','.js','.mjs','.svg','.woff2','.png','.jpg','.jpeg','.webp'].includes(extname(file))){
       headers['Cache-Control']='public, max-age=0, must-revalidate';
       headers.Vary='Accept-Encoding';

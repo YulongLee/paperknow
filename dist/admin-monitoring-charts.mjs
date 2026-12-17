@@ -98,15 +98,24 @@ function chart(history,meta,[key,label,unit,scope,fixedMax,tone]){
  const points=history.map(p=>({at:Date.parse(p.at),value:p[key]})).filter(p=>Number.isFinite(p.at));
  const from=Date.parse(meta.from),to=Date.parse(meta.to),valid=points.filter(p=>numeric(p.value)&&p.at>=from&&p.at<=to),rawLast=meta.latestMetrics?.[key],last=meta.latestMetrics?(rawLast&&numeric(rawLast.value)&&Number.isFinite(Date.parse(rawLast.at))?{at:Date.parse(rawLast.at),value:rawLast.value}:null):valid.at(-1),peak=valid.length?Math.max(...valid.map(p=>p.value)):null;
  const lastLabel=meta.aggregation==='max'&&!meta.latestMetrics?'最近时段峰值':'最近有效采样';
- const max=fixedMax??Math.max(1,peak??0)*1.15,left=55,right=616,top=18,bottom=178;
- const x=t=>left+(t-from)/Math.max(1,to-from)*(right-left),y=v=>bottom-v/max*(bottom-top),gap=Math.max(1,meta.intervalSeconds||60,meta.bucketSeconds||0)*2500;
+ const max=fixedMax??Math.max(1,peak??0)*1.15,width=561,height=160;
+ const x=t=>(t-from)/Math.max(1,to-from)*width,y=v=>height-v/max*height,gap=Math.max(1,meta.intervalSeconds||60,meta.bucketSeconds||0)*2500;
  let path='',previous=null;
  for(const p of points){
   if(!numeric(p.value)||p.at<from||p.at>to){previous=null;continue;}
   path+=`${!previous||p.at-previous.at>gap?'M':'L'}${x(p.at).toFixed(2)} ${y(p.value).toFixed(2)} `;previous=p;
  }
  const title=label+(last?`，${lastLabel}${time(last.at)}：${number(last.value)}${unit}，时段峰值${number(peak)}${unit}`:'，该时段暂无有效采样');
- const graphic=valid.length?`<svg class="monitor-series-svg" viewBox="0 0 640 220" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title>${[0,1,2,3,4].map(i=>{const yy=top+(bottom-top)*i/4;return `<line x1="${left}" x2="${right}" y1="${yy}" y2="${yy}" class="monitor-grid-line"/><text x="46" y="${yy+4}" text-anchor="end">${esc(number(max*(4-i)/4))}</text>`;}).join('')}${[0,.5,1].map((v,i)=>`<text x="${left+(right-left)*v}" y="204" text-anchor="${i===0?'start':i===2?'end':'middle'}">${esc(time(from+(to-from)*v))}</text>`).join('')}<path class="monitor-series-line" d="${path.trim()}"/>${valid.map(p=>`<circle class="monitor-series-point${valid.length===1?' is-single':''}" cx="${x(p.at).toFixed(2)}" cy="${y(p.value).toFixed(2)}" r="${valid.length===1?4:3}"><title>${esc(time(p.at,true)+' · '+number(p.value)+' '+unit+(meta.aggregation==='max'?'（该时间段峰值）':''))}</title></circle>`).join('')}</svg>`:`<div class="monitor-series-empty">${key==='p95Ms'||key==='errorPercent'?'该时段暂无有效请求采样':'该时段暂无有效采样'}<small>数据不足时保留空白，不按0填补。</small></div>`;
+ // Keep axis labels outside the SVG so narrowing a chart never shrinks the text.
+ const ticks=[0,1,2,3,4];
+ const graphic=valid.length?`<div class="monitor-plot">
+  <div class="monitor-value-axis" aria-hidden="true">${ticks.map(i=>`<span>${esc(number(max*(4-i)/4))}</span>`).join('')}</div>
+  <svg class="monitor-series-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(title)}">
+   <title>${esc(title)}</title>
+   ${ticks.map(i=>`<line x1="0" x2="${width}" y1="${height*i/4}" y2="${height*i/4}" class="monitor-grid-line"/>`).join('')}
+   <path class="monitor-series-line" d="${path.trim()}"/>${valid.map(p=>`<circle class="monitor-series-point${valid.length===1?' is-single':''}" cx="${x(p.at).toFixed(2)}" cy="${y(p.value).toFixed(2)}" r="${valid.length===1?4:3}"><title>${esc(time(p.at,true)+' · '+number(p.value)+' '+unit+(meta.aggregation==='max'?'（该时间段峰值）':''))}</title></circle>`).join('')}</svg>
+  <div class="monitor-time-axis" aria-hidden="true">${[0,.5,1].map(v=>`<span>${esc(time(from+(to-from)*v))}</span>`).join('')}</div>
+ </div>`:`<div class="monitor-series-empty">${key==='p95Ms'||key==='errorPercent'?'该时段暂无有效请求采样':'该时段暂无有效采样'}<small>数据不足时保留空白，不按0填补。</small></div>`;
  return `<article class="monitor-series ${tone}" data-monitor-chart="${key}"><header><div><h3>${esc(label)}</h3><p>${esc(scope)}</p></div><div class="monitor-series-value"><strong>${last?esc(number(last.value)):'—'}</strong><span>${esc(unit)}</span></div></header>${graphic}<footer><span>${last?lastLabel+' '+esc(time(last.at)):'等待有效采样'}</span><span>时段峰值 ${esc(number(peak))}${peak===null?'':' '+esc(unit)}</span></footer></article>`;
 }
 export function monitoringCharts(data,{range=data.historyMeta?.range||'1h'}={}){

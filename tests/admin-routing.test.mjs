@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {get as httpGet} from 'node:http';
 import {createServer} from '../server.mjs';
 import {createSession} from '../backend/auth.mjs';
 import {environmentConfig} from '../backend/config.mjs';
@@ -27,7 +28,10 @@ test('admin HTML requires a real admin session, including encoded paths and HEAD
   const f=await fixture(t),ordinary=f.account('reader'),admin=f.account('admin','admin');
   for(const path of ['/admin.html','/%61dmin.html','/nested/%2e%2e/admin.html']){
     const guest=await f.get(path);assert.equal(guest.status,302);assert.equal(guest.headers.get('location'),'/auth.html?mode=login&next=%2Fadmin.html');
-    const denied=await f.get(path,ordinary);assert.equal(denied.status,403);assert.doesNotMatch(await denied.text(),/id="admin-app"/);
+    const denied=await f.get(path,ordinary);assert.equal(denied.status,403);
+    const html=await denied.text();assert.doesNotMatch(html,/id="admin-app"/);
+    assert.match(html,/href="\/admin\.css"/);
+    assert.match(html,/class="panel access-denied"/);
     const permitted=await f.get(path,admin);assert.equal(permitted.status,200);assert.equal(permitted.headers.get('cache-control'),'no-store');
   }
   assert.equal((await f.get('/admin.html',ordinary,'HEAD')).status,403);
@@ -55,4 +59,20 @@ test('legacy account links resolve inside the main workspace without open redire
   assert.equal((await f.get('/service.html?view=https://evil.invalid')).headers.get('location'),'/workspace.html#home');
   assert.equal((await f.get('/service.html?view=projects&auth=register')).headers.get('location'),'/auth.html?mode=register&next=%2Fworkspace.html%23projects%3Fscope%3Daccount');
   assert.equal(environmentConfig({PK_OWNER_EMAIL:' Owner@Example.COM '}).ownerEmail,'owner@example.com');
+});
+
+test('only the admin host gets the dark sign-in page before JavaScript loads',async t=>{
+  const f=await fixture(t);
+  const login=host=>new Promise((resolve,reject)=>{
+    httpGet({hostname:'127.0.0.1',port:f.server.address().port,path:'/auth.html?next=%2Fadmin.html',headers:{host}},res=>{
+      let html='';
+      res.setEncoding('utf8').on('data',chunk=>{html+=chunk;}).on('end',()=>resolve(html)).on('error',reject);
+    }).on('error',reject);
+  });
+  for(const host of ['admin.paperknow.cn','admin.paperknow.cn:443']){
+    assert.match(await login(host),/<html [^>]*class="admin-signin"/);
+  }
+  for(const host of ['paperknow.cn','admin.paperknow.cn.invalid']){
+    assert.doesNotMatch(await login(host),/admin-signin/);
+  }
 });
