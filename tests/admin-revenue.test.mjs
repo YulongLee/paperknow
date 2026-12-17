@@ -68,6 +68,25 @@ test('unverified legacy paid rows, invalid amounts, currencies, timestamps and o
  const r=f.report.report();assert.equal(r.summary.amountCents,1);assert.equal(r.summary.orders,1);assert.equal(r.dataQuality.excludedPaidOrders,9);assert.equal(r.totals.allTime.amountCents,1);
 });
 
+test('malformed or nonexistent paid times are flagged, never rolled into another day or exported',t=>{
+ const f=revenueFixture(t);
+ for(const paidAt of ['0','2026-02-29T12:00:00Z','2026-09-31T00:30:00+08:00','2026-10-24T24:00:00Z','2026-10-25','01:00:00','2026-10-25T09:00:00+99:00'])f.order({paidAt,amount:900});
+ f.order({paidAt:'2024-02-29T00:01:02+08:00',amount:11});
+ f.order({paidAt:'2026-10-25T00:01:02.987+08:00',amount:22});
+ f.order({paidAt:'2026-10-24T13:30:00-03:00',amount:33});
+ f.order({paidAt:'2026-10-25 01:02:03',amount:44});
+ const b=f.report.overview(90),r=f.report.report(f.query(f.selected)),csv=f.report.exportCSV(f.query(f.selected));
+ for(const data of [b,r]){
+  assert.equal(data.dataQuality.excludedPaidOrders,7);
+  assert.equal(data.totals.allTime.amountCents,110);
+  assert.equal(data.totals.allTime.orders,4);
+  assert.equal(data.daily.find(d=>d.date==='2026-10-25').amountCents,99);
+ }
+ assert.equal(r.summary.orders,3);
+ assert.equal(csv.rows,3);assert.equal(csv.amountCents,99);
+ for(const time of ['00:01:02','00:30:00','09:02:03'])assert.ok(csv.csv.includes('2026-10-25 '+time));
+});
+
 test('repeated reads do not change paid orders or balances and remain safe inside an existing read transaction',t=>{
  const f=revenueFixture(t);f.order();const before=f.db.prepare('SELECT * FROM payment_orders').all();
  f.db.exec('BEGIN');assert.equal(f.report.report().summary.orders,1);assert.equal(f.db.isTransaction,true);f.db.exec('COMMIT');

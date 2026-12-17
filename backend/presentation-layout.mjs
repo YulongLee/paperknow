@@ -69,9 +69,14 @@ export function validatedPresentationLayout(value,slide,plan){
   decoration=decoration.replace(/<rect id="theme-bar"[^>]*\/>/,'')+header;
   if(ending)decoration+=f==='technology'?`<circle cx="1100" cy="180" r="120" fill="none" stroke="${p.divider}" stroke-width="2"/>`:f==='report'?`<rect x="1110" y="80" width="98" height="450" fill="${p.secondary}"/>`:`<line x1="84" y1="70" x2="340" y2="70" stroke="${p.accent}" stroke-width="3"/>`;
  }
- // A consistent fine rule anchors the page number without adding content or implying data.
- decoration+=`<line id="footer-rule" data-pptx-role="decoration" x1="72" y1="640" x2="1208" y2="640" stroke="${p.divider}" stroke-width="1"/>`;
- const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" data-pptx-page-role="${page.role}"><rect id="background" data-pptx-role="background" x="0" y="0" width="1280" height="720" fill="${surface}"/>${decoration}${blocks.map(row=>`<g id="${row.id}" data-pptx-bounds="${row.x} ${row.y} ${row.w} ${row.h}">${row.lines.map((text,index)=>`<text x="${row.x+12}" y="${row.y+row.size+8+index*row.size*1.5}" font-family="${font}" font-size="${row.size}"${row.role==='title'||row.boldFirst&&index===0?' font-weight="700"':''} fill="${row.role==='footer'?muted:foreground}">${xml(text)}</text>`).join('')}</g>`).join('')}</svg>`;
+ // With cover art, keep the footer on the same solid text panel as the title.
+ const footerRight=cover&&plan.coverArtwork?(style?.coverTextWidth||830)-72:1208;
+ const footer=blocks.find(row=>row.role==='footer');
+ footer.x=footerRight-footer.w;
+ decoration+=`<line id="footer-rule" data-pptx-role="decoration" x1="72" y1="640" x2="${footerRight}" y2="640" stroke="${p.divider}" stroke-width="1"/>`;
+ // Use a Latin font for numeric chart values to keep percent signs with their numbers under CJK font substitution.
+ const lineFont=text=>visual?.kind==='bars'&&/^\d+(?:\.\d+)?\s*(?:%|ms|s|MB|GB)$/.test(text)?'Arial':font;
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" data-pptx-page-role="${page.role}"><rect id="background" data-pptx-role="background" x="0" y="0" width="1280" height="720" fill="${surface}"/>${decoration}${blocks.map(row=>`<g id="${row.id}" data-pptx-bounds="${row.x} ${row.y} ${row.w} ${row.h}">${row.lines.map((text,index)=>`<text x="${row.x+12}" y="${row.y+row.size+8+index*row.size*1.5}" font-family="${lineFont(text)}" font-size="${row.size}"${row.role==='title'||row.boldFirst&&index===0?' font-weight="700"':''} fill="${row.role==='footer'?muted:foreground}">${xml(text)}</text>`).join('')}</g>`).join('')}</svg>`;
  const checked=validatePptMasterSvg(svg);validatePptMasterVisibleText(checked,slide,plan);
  return {...Object.fromEntries(['id','title','body','layout','notes'].map(key=>[key,slide[key]??''])),svg:checked,sourceIds:[...plan.sourceIds],evidenceSourceIds:[...plan.sourceIds],authorSourceIds:[],composition:page.composition,visualKind:visual?.kind||null,...(visual?.artwork?{artwork:visual.artwork}:{}),layoutMethod:'validated',requiresReview:true};
 }

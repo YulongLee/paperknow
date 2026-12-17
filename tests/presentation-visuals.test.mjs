@@ -40,6 +40,26 @@ test('fallback visual cards use restrained alternating surfaces and a consistent
  assert.ok(cards.length>=2);assert.notEqual(cards[0].getAttribute('fill'),cards[1].getAttribute('fill'));assert.ok(Array.from(doc.getElementsByTagName('line')).some(n=>n.getAttribute('id')==='footer-rule'));assert.equal(validatePptMasterVisibleText(page.svg,f.slides[1],f.plan),true);
 });
 
+test('editable bars use a Latin font for percentages and cover footers stay off photographs',()=>{
+ const f=visualFixture();
+ const render=slide=>{
+  const {svg}=validatedPresentationLayout(f.value,slide,f.plan);
+  assert.equal(validatePptMasterVisibleText(svg,slide,f.plan),true);
+  return new DOMParser().parseFromString(svg,'image/svg+xml');
+ };
+ const chart=render(f.slides[4]);
+ const labels=Array.from(chart.getElementsByTagName('text'));
+ for(const value of ['82.5%','91.2%','0%'])assert.equal(labels.find(node=>node.textContent===value)?.getAttribute('font-family'),'Arial');
+ assert.equal(labels.find(node=>node.textContent==='模型丙：')?.getAttribute('font-family'),f.plan.typography.fontFamily);
+ f.plan.coverArtwork=true;
+ const cover=render(f.slides[0]);
+ const [x,,width]=cover.getElementById('page-number').getAttribute('data-pptx-bounds').split(' ').map(Number);
+ const backdrop=Number(cover.getElementById('artwork-text-backdrop').getAttribute('width'));
+ const ruleEnd=Number(cover.getElementById('footer-rule').getAttribute('x2'));
+ assert.equal(x+width,ruleEnd);
+ assert.ok(ruleEnd<backdrop);
+});
+
 test('visual cover uses the selected family surface and keeps editable readable text',()=>{
  const f=visualFixture(),page=validatedPresentationLayout(f.value,f.slides[0],f.plan),doc=new DOMParser().parseFromString(page.svg,'image/svg+xml');
  const rect=Array.from(doc.getElementsByTagName('rect')).find(n=>n.getAttribute('id')==='background');assert.equal(rect.getAttribute('fill'),f.plan.designStyle.coverSurface);

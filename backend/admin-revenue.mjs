@@ -3,8 +3,11 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status});}
 const kinds=['membership','bundle','credits','other'];
 const providers=['wechat','alipay'];
 const kindSQL=`CASE WHEN json_valid(p.entitlement) THEN CASE json_extract(p.entitlement,'$.type') WHEN 'membership' THEN 'membership' WHEN 'bundle' THEN 'bundle' WHEN 'credits' THEN 'credits' ELSE 'other' END ELSE 'other' END`;
+// SQLite accepts Julian numbers and rolls impossible dates into the next month.
+// Round-trip the recorded wall clock before applying its UTC offset.
 const validSQL=`p.user_id=o.user_id AND p.currency='CNY' AND typeof(p.amount_cents)='integer' AND p.amount_cents>0
  AND p.provider IN ('wechat','alipay') AND length(trim(COALESCE(p.provider_trade_no,'')))>0
+ AND datetime(substr(p.paid_at,1,19),'+0 seconds')=replace(substr(p.paid_at,1,19),'T',' ')
  AND unixepoch(p.paid_at) IS NOT NULL AND unixepoch(p.paid_at)<=?`;
 const baseSQL='FROM payment_orders p JOIN orders o ON o.id=p.order_id';
 const dayValue=value=>new Date(value+8*3600000).toISOString().slice(0,10);
@@ -83,7 +86,8 @@ export function createAdminRevenue(db,{now=()=>new Date()}={}){
    return {asOf:at.toISOString(),timezone:ZONE,totals:totals({},at),dataQuality:quality(at),basis:'paid_orders',daily:series.slice(filters.days),previous};
   });
  }
- function rows(filter,limit,offset=0){return db.prepare(`SELECT o.id,o.user_id AS userId,u.name AS userName,o.product_id AS productId,p.title AS productTitle,p.amount_cents AS amountCents,p.provider,p.out_trade_no AS outTradeNo,p.provider_trade_no AS providerTradeNo,p.paid_at AS paidAt,${kindSQL} AS kind ${baseSQL} JOIN users u ON u.id=o.user_id ${filter.sql} ORDER BY unixepoch(p.paid_at) DESC,o.id DESC LIMIT ? OFFSET ?`).all(...filter.values,limit,offset);}
+ // Give the UI and CSV the same UTC instant SQLite used for grouping, including legacy timezone-less rows.
+ function rows(filter,limit,offset=0){return db.prepare(`SELECT o.id,o.user_id AS userId,u.name AS userName,o.product_id AS productId,p.title AS productTitle,p.amount_cents AS amountCents,p.provider,p.out_trade_no AS outTradeNo,p.provider_trade_no AS providerTradeNo,strftime('%Y-%m-%dT%H:%M:%fZ',p.paid_at) AS paidAt,${kindSQL} AS kind ${baseSQL} JOIN users u ON u.id=o.user_id ${filter.sql} ORDER BY unixepoch(p.paid_at) DESC,o.id DESC LIMIT ? OFFSET ?`).all(...filter.values,limit,offset);}
  function report(query=new URLSearchParams()){
   return snapshot(()=>{
    const at=now(),filters=revenuePeriod(query,at),selected=where(filters,at,{start:filters.startDate,end:filters.endDate}),summary=aggregate(selected);
