@@ -2,7 +2,7 @@ import {adminTaskSearch} from '../dist/admin-task-model.mjs';
 import {readManualUrl,saveManualUrl} from './user-manual-settings.mjs';
 import {createCreditCodeService} from './credit-code-service.mjs';
 import {createAdminUserManagement} from './admin-user-management.mjs';
-import {createAdminRevenue} from './admin-revenue.mjs';
+import {createAdminRevenue,readAdminSnapshot} from './admin-revenue.mjs';
 import {createResearchImageSettings} from './research-image-settings.mjs';
 import {randomUUID} from 'node:crypto';
 import {aiReady,publicModelSettings} from './config.mjs';
@@ -130,8 +130,13 @@ export function createAdminAPI(db,worker,config,auth){
 
   function overview(query){
     parameters(query,['days']);
-    const days=Number(query.get('days')||7);
-    if(![7,30].includes(days))fail(400,'请选择最近 7 天或 30 天');
+    const days=query.get('days')||'7';
+    if(!['7','30','90'].includes(days))fail(400,'请选择最近 7、30 或 90 天');
+    return readAdminSnapshot(db,()=>overviewData(Number(days)));
+  }
+
+  function overviewData(days){
+    const receipts=revenue.overview(days);
     const count=table=>db.prepare(`SELECT count(*) n FROM ${table}`).get().n;
     const statusCounts=db.prepare('SELECT status,count(*) n FROM jobs GROUP BY status').all();
     const metrics={users:count('users'),projects:count('projects'),files:count('files'),storageBytes:db.prepare('SELECT COALESCE(sum(bytes),0) n FROM files').get().n,
@@ -143,15 +148,21 @@ export function createAdminAPI(db,worker,config,auth){
       else if(activeJobs.includes(row.status))metrics.running+=row.n;
       else if(row.status==='failed'||row.status==='completed')metrics[row.status]+=row.n;
     }
-    const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
-    const end=Date.parse(`${today}T00:00:00Z`);
-    const daily=Array.from({length:days},(_,index)=>({date:new Date(end-(days-1-index)*86400000).toISOString().slice(0,10),users:0,jobs:0}));
+    // All three series must use the same Beijing day, even across a midnight refresh.
+    const daily=receipts.daily.map(({date})=>({date,users:0,jobs:0}));
+    const byDate=new Map(daily.map(day=>[day.date,day]));
+    const previous={users:0,jobs:0};
     for(const table of ['users','jobs']){
-      const counts=db.prepare(`SELECT date(created_at,'+8 hours') AS date,count(*) n FROM ${table} WHERE date(created_at,'+8 hours')>=? AND date(created_at,'+8 hours')<=? GROUP BY date(created_at,'+8 hours')`).all(daily[0].date,today);
-      for(const row of counts){const day=daily.find(item=>item.date===row.date);if(day)day[table]=row.n;}
+      const counts=db.prepare(`SELECT date(created_at,'+8 hours') AS date,count(*) n FROM ${table}
+        WHERE date(created_at,'+8 hours') BETWEEN date(?,?) AND ? GROUP BY date(created_at,'+8 hours')`)
+        .all(daily[0].date,`-${days} days`,daily.at(-1).date);
+      for(const row of counts){
+        if(row.date<daily[0].date)previous[table]+=row.n;
+        else byDate.get(row.date)[table]=row.n;
+      }
     }
     const available=auth.options();
-    return {metrics,revenue:revenue.overview(),recentJobs:list('jobs',new URLSearchParams('pageSize=10')).items,daily,
+    return {metrics,revenue:receipts,recentJobs:list('jobs',new URLSearchParams('pageSize=10')).items,daily,previous,
       services:{ai:aiReady(modelConfig()),email:available.emailCode,sms:available.phoneCode,payment:config.payments?.options().enabled||false,storage:config.storage?.provider||'local_server_sqlite'}};
   }
 

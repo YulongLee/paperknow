@@ -17,6 +17,32 @@ test('empty reports have genuine zeroes, zero-filled days and no invented paymen
  const f=revenueFixture(t),r=f.report.report();assert.deepEqual(r.summary,{amountCents:0,orders:0,buyers:0,averageCents:0});assert.equal(r.daily.length,30);assert.ok(r.daily.every(row=>row.amountCents===0&&row.orders===0));assert.equal(r.items.length,0);assert.equal(r.page,1);assert.equal(r.dataQuality.excludedPaidOrders,0);assert.equal('profit' in r,false);assert.equal('refundAmountCents' in r,false);assert.equal(f.report.overview().totals.allTime.amountCents,0);
 });
 
+test('overview matches paid-order trends and preceding totals without loading transaction details',t=>{
+ const f=revenueFixture(t);
+ f.order({id:'old',paidAt:'2026-10-12T15:59:59.999Z',amount:5});
+ f.order({id:'previous-first',paidAt:'2026-10-12T16:00:00Z',amount:101});
+ f.order({id:'previous-last',paidAt:'2026-10-19T15:59:59.999Z',amount:202});
+ f.order({id:'invalid',paidAt:'2026-10-14T12:00:00+08:00',tradeNo:null,amount:7000});
+ f.order({id:'current-first',paidAt:'2026-10-19T16:00:00Z',provider:'alipay',amount:306});
+ f.order({id:'refunded',status:'refunded',amount:9000});
+ f.order({id:'pending',status:'pending',amount:8000});
+ f.order({id:'today',paidAt:'2026-10-26T09:59:59+08:00',amount:404});
+ for(const days of [7,30,90]){
+  const view=f.report.overview(days),report=f.report.report(f.query('range='+days+'d'));
+  assert.deepEqual(view.daily,report.daily);
+  assert.deepEqual(view.previous,{amountCents:report.previous.amountCents,orders:report.previous.orders});
+  assert.deepEqual(view.totals,report.totals);
+  assert.equal(view.dataQuality.excludedPaidOrders,1);
+  assert.equal(view.dataQuality.markedRefundedOrders,1);
+  assert.equal(view.daily.length,days);
+  assert.equal('items' in view,false);
+  assert.deepEqual(view.daily.at(-1),{date:'2026-10-26',amountCents:404,orders:1});
+  assert.deepEqual(view.daily.at(-2),{date:'2026-10-25',amountCents:0,orders:0});
+  assert.deepEqual(view.daily.at(-7),{date:'2026-10-20',amountCents:306,orders:1});
+ }
+ assert.deepEqual(f.report.overview().previous,{amountCents:303,orders:2});
+});
+
 test('income belongs to the payment day, respects both midnight boundaries and uses the immutable price and title',t=>{
  const f=revenueFixture(t);
  f.order({id:'before',paidAt:'2026-10-24T15:59:59.999Z',amount:999});

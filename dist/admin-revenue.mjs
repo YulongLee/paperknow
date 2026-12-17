@@ -14,8 +14,14 @@ export function revenueDataValid(data){
  return data?.currency==='CNY'&&data.basis==='paid_orders'&&validSummary(data.summary)&&['today','month','allTime'].every(key=>validSummary(data.totals?.[key]))&&['daily','byProvider','byKind','products','items'].every(key=>Array.isArray(data[key]))&&data.filters?.timezone==='Asia/Shanghai'&&Number.isSafeInteger(data.total)&&Number.isSafeInteger(data.page)&&Number.isSafeInteger(data.pageSize);
 }
 export function revenueOverview(data){
- const totals=data?.totals;
- return `<section class="panel revenue-overview" data-revenue-overview><div class="panel-heading"><h2>收益概览</h2><a class="text-button" href="#revenue" data-view="revenue">收益明细 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></div><div class="revenue-mini-grid">${[['今日实收','today'],['本月实收','month'],['累计实收','allTime']].map(([title,key])=>`<div><span>${title}</span><strong>${revenueMoney(totals?.[key]?.amountCents)}</strong><small>${totals?number(totals[key]?.orders)+' 笔支付订单':'等待服务端统计'}</small></div>`).join('')}</div><p class="revenue-summary-note">按支付时间统计 · 北京时间</p></section>`;
+ const totals=data?.totals, excluded=data?.dataQuality?.excludedPaidOrders;
+ const rows=[['今日实收','today'],['本月实收','month'],['累计实收','allTime']];
+ return `<div data-revenue-overview>
+   <div class="panel-heading"><h2>收益概览</h2><a class="text-button" href="#revenue" data-view="revenue" data-revenue-range="30d">收益明细 <span aria-hidden="true">→</span></a></div>
+   <div class="revenue-mini-grid">${rows.map(([title,key])=>`
+     <div><span>${title}</span><small>${number(totals?.[key]?.orders)} 笔</small><strong>${revenueMoney(totals?.[key]?.amountCents)}</strong></div>`).join('')}</div>
+   <p class="revenue-summary-note">${excluded>0 ? `<a href="#orders" data-view="orders" data-filter="paid">${number(excluded)} 笔已支付订单待核对，未计入实收</a>` : '按支付时间统计 · 北京时间'}</p>
+ </div>`;
 }
 function trend(daily){
  if(!daily.some(row=>row.amountCents>0))return '<div class="revenue-empty">这个期间暂无已支付收入</div>';

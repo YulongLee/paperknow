@@ -212,6 +212,42 @@ test('overview and list metadata come from persisted data without exposing docum
   assert.equal((await f.request('/api/admin/results?status=completed',{cookie:admin.cookie})).status,400);
 });
 
+test('overview aligns activity and payment days at Beijing midnight and compares the preceding calendar window',async t=>{
+  const now=Date.parse('2026-10-25T16:00:00Z');
+  t.mock.timers.enable({apis:['Date'],now});
+  const f=await fixture(t),admin=await f.register();
+  const get=suffix=>f.request('/api/admin/overview'+suffix,{cookie:admin.cookie});
+  const entries=[
+    ['2026-10-12T15:59:59.999Z',1], // Outside both seven-day windows.
+    ['2026-10-12T16:00:00.000Z',2],
+    ['2026-10-19T15:59:59.999Z',1],
+    ['2026-10-19T16:00:00.000Z',1],
+    ['2026-10-25T16:00:00.000Z',2]
+  ];
+  for(const [i,[created,n]] of entries.entries()){
+    const user=f.seedUser('运营样本',i);
+    f.db.prepare('UPDATE users SET created_at=? WHERE id=?').run(created,user);
+    for(let j=0;j<n;j++)f.job(user,'completed');
+    f.db.prepare('UPDATE jobs SET created_at=? WHERE user_id=?').run(created,user);
+  }
+  for(const days of [7,30,90]){
+    const {status,value}=await get(days===7?'':'?days='+days);
+    assert.equal(status,200);
+    assert.equal(value.daily.length,days);
+    assert.equal(value.revenue.asOf,new Date(now).toISOString());
+    assert.deepEqual(value.revenue.daily,value.daily.map(({date})=>({date,amountCents:0,orders:0})));
+    assert.deepEqual(value.revenue.previous,{amountCents:0,orders:0});
+    assert.deepEqual(value.previous,days===7?{users:2,jobs:3}:{users:0,jobs:0});
+    assert.deepEqual(value.daily.at(-1),{date:'2026-10-26',users:2,jobs:2});
+    assert.deepEqual(value.daily.at(-2),{date:'2026-10-25',users:0,jobs:0});
+    assert.deepEqual(value.daily.at(-7),{date:'2026-10-20',users:1,jobs:1});
+    assert.equal(f.db.isTransaction,false);
+  }
+  for(const suffix of ['?days=91','?days=7&days=90','?days=90&range=90d']){
+    assert.equal((await get(suffix)).status,400);
+  }
+});
+
 test('overview drill-downs count transitional jobs and unresolved feedback before paginating',async t=>{
   const f=await fixture(t),admin=await f.register(),user=f.seedUser('分组筛选',1),at=timestamp();
   const get=path=>f.request('/api/admin/'+path,{cookie:admin.cookie});

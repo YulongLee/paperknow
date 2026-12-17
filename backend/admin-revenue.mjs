@@ -38,12 +38,16 @@ export function revenuePeriod(query=new URLSearchParams(),now=new Date()){
 const currency=cents=>`${Math.floor(cents/100)}.${String(cents%100).padStart(2,'0')}`;
 function csvCell(value){let text=String(value??'');if(/^[\s\uFEFF]*[=+\-@]/.test(text)||/^[\t\r\n]/.test(text)||/^\d{16,}$/.test(text)||/^0\d+$/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}
 
+// Let the overview reuse the same read transaction for account, task and payment data.
+export function readAdminSnapshot(db,work){
+ if(db.isTransaction)return work();
+ db.exec('BEGIN DEFERRED');
+ try{const result=work();db.exec('COMMIT');return result;}
+ catch(error){db.exec('ROLLBACK');throw error;}
+}
+
 export function createAdminRevenue(db,{now=()=>new Date()}={}){
- const snapshot=work=>{
-  // All aggregates and the matching page describe the same database snapshot.
-  if(db.isTransaction)return work();
-  db.exec('BEGIN DEFERRED');try{const result=work();db.exec('COMMIT');return result;}catch(error){db.exec('ROLLBACK');throw error;}
- };
+ const snapshot=work=>readAdminSnapshot(db,work);
  function where(filters,at,{start,end}={}){
   const sql=["o.status='paid'",validSQL],values=[Math.floor(at.getTime()/1000)+300];
   if(start){sql.push('unixepoch(p.paid_at)>=?');values.push(epoch(start));}
@@ -58,7 +62,27 @@ export function createAdminRevenue(db,{now=()=>new Date()}={}){
   const row=db.prepare(`SELECT count(*) orders FROM orders o LEFT JOIN payment_orders p ON p.order_id=o.id WHERE o.status='paid' AND CASE WHEN ${validSQL} THEN 0 ELSE 1 END=1`).get(Math.floor(at.getTime()/1000)+300);
   return {excludedPaidOrders:integer(row.orders,'待核对订单数量'),markedRefundedOrders:db.prepare("SELECT count(*) n FROM orders WHERE status='refunded'").get().n};
  }
- function overview(){return snapshot(()=>{const at=now();return {asOf:at.toISOString(),timezone:ZONE,totals:totals({},at),dataQuality:quality(at),basis:'paid_orders'};});}
+ function dailyRevenue(selected,start,days){
+  const daily=Array.from({length:days},(_,i)=>({date:shift(start,i),amountCents:0,orders:0}));
+  const dailyRows=db.prepare(`SELECT date(p.paid_at,'+8 hours') date,sum(p.amount_cents) amountCents,count(*) orders ${baseSQL}${selected.sql} GROUP BY date(p.paid_at,'+8 hours')`).all(...selected.values);
+  const byDate=new Map(daily.map(row=>[row.date,row]));
+  for(const row of dailyRows)if(byDate.has(row.date))Object.assign(byDate.get(row.date),{amountCents:integer(row.amountCents),orders:integer(row.orders,'订单数量')});
+  return daily;
+ }
+ function overview(days=7){
+  return snapshot(()=>{
+   const at=now(),filters=revenuePeriod(new URLSearchParams({range:days+'d'}),at);
+   // One grouped query covers both windows, without loading order details.
+   const start=shift(filters.startDate,-filters.days);
+   const series=dailyRevenue(where(filters,at,{start,end:filters.endDate}),start,filters.days*2);
+   const previous={amountCents:0,orders:0};
+   for(const day of series.slice(0,filters.days)){
+    previous.amountCents=integer(previous.amountCents+day.amountCents);
+    previous.orders=integer(previous.orders+day.orders,'订单数量');
+   }
+   return {asOf:at.toISOString(),timezone:ZONE,totals:totals({},at),dataQuality:quality(at),basis:'paid_orders',daily:series.slice(filters.days),previous};
+  });
+ }
  function rows(filter,limit,offset=0){return db.prepare(`SELECT o.id,o.user_id AS userId,u.name AS userName,o.product_id AS productId,p.title AS productTitle,p.amount_cents AS amountCents,p.provider,p.out_trade_no AS outTradeNo,p.provider_trade_no AS providerTradeNo,p.paid_at AS paidAt,${kindSQL} AS kind ${baseSQL} JOIN users u ON u.id=o.user_id ${filter.sql} ORDER BY unixepoch(p.paid_at) DESC,o.id DESC LIMIT ? OFFSET ?`).all(...filter.values,limit,offset);}
  function report(query=new URLSearchParams()){
   return snapshot(()=>{
@@ -69,9 +93,7 @@ export function createAdminRevenue(db,{now=()=>new Date()}={}){
     previousEnd=filters.range==='lastMonth'?priorMonthEnd:[priorMonthEnd,shift(previousStart,Number(filters.endDate.slice(8))-1)].sort()[0];
    }
    const previous=aggregate(where(filters,at,{start:previousStart,end:previousEnd}));
-   const daily=Array.from({length:filters.days},(_,i)=>({date:shift(filters.startDate,i),amountCents:0,orders:0}));
-   const dailyRows=db.prepare(`SELECT date(p.paid_at,'+8 hours') date,sum(p.amount_cents) amountCents,count(*) orders ${baseSQL}${selected.sql} GROUP BY date(p.paid_at,'+8 hours')`).all(...selected.values);
-   const byDate=new Map(daily.map(row=>[row.date,row]));for(const row of dailyRows)if(byDate.has(row.date))Object.assign(byDate.get(row.date),{amountCents:integer(row.amountCents),orders:integer(row.orders,'订单数量')});
+   const daily=dailyRevenue(selected,filters.startDate,filters.days);
    const groupBy=column=>db.prepare(`SELECT ${column} key,sum(p.amount_cents) amountCents,count(*) orders ${baseSQL}${selected.sql} GROUP BY ${column}`).all(...selected.values).map(row=>({...row,amountCents:integer(row.amountCents)}));
    const groups=(keys,column)=>{const data=groupBy(column);return keys.map(key=>data.find(row=>row.key===key)||{key,amountCents:0,orders:0});};
    const products=db.prepare(`SELECT o.product_id AS productId,p.title,${kindSQL} kind,sum(p.amount_cents) amountCents,count(*) orders ${baseSQL}${selected.sql} GROUP BY o.product_id,p.title,${kindSQL} ORDER BY amountCents DESC,o.product_id,p.title LIMIT 10`).all(...selected.values).map(row=>({...row,amountCents:integer(row.amountCents)}));

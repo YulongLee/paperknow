@@ -2,7 +2,8 @@ import {adminTaskLabel} from './admin-task-model.mjs';
 import {mountAdminCreditCodes} from './admin-credit-codes.mjs';
 import {resourceEntitlementKeys,entitlementUnit,readingMembershipPeriods} from './workspace/v1-pricing.mjs';
 import {isLiteratureBillingKey,literaturePricingKey,literatureBillingTitle} from './workspace/literature-billing-catalog.mjs';
-import {overviewPage} from './admin-overview.mjs';
+import {overviewPage, activityChart, initialTrend} from './admin-overview.mjs';
+import {overviewMonitoring} from './admin-monitoring-charts.mjs';
 import {revenuePage,revenueDataValid,newRevenueQuery,revenueQueryString} from './admin-revenue.mjs';
 import {researchImagesPanel,researchImagesPayload} from './admin-research-images.mjs';
 import {mountAdminUserManagement} from './admin-user-management.mjs';
@@ -24,6 +25,8 @@ const paths = {
   audit: ['操作日志', '追溯管理员执行的关键操作。', 'shield']
 };
 const icons = {
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
   menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
   pulse: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
@@ -90,7 +93,7 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
   let agentBaseline = '', agentPending = false, imageBaseline='', imagePending=false;
   const queries = Object.fromEntries(Object.keys(headers).map(key => [key, { page: 1, pageSize: 20, q: '', status: '' }]));
   const revenueQuery=newRevenueQuery();
-  let overviewDays = 7, overviewPending = null;
+  let overviewDays = 7, overviewPending = null, overviewMetric = null, telemetry = null;
   let monitoringRange='1h',loadedMonitoringRange='1h',monitoringRequestTicket=null;
   const route = () => Object.hasOwn(paths, win.location.hash.slice(1)) ? win.location.hash.slice(1) : 'overview';
 
@@ -110,7 +113,7 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
   function closeDialog() { dialogGeneration++; $('#admin-dialog').classList.remove('user-management-dialog'); if ($('#admin-dialog').open) $('#admin-dialog').close(); $('#dialog-body').replaceChildren(); $('#dialog-title').textContent = ''; previousFocus?.focus(); }
   function deny(status, message) {
     creditCodePage?.dispose();creditCodePage=null;
-    authorized = false; user = null; currentData = null; generation++;
+    authorized = false; user = null; currentData = null; telemetry = null; generation++;
     win.clearInterval(polling); win.clearTimeout(toastTimer);
     closeDialog(); closeMenu();
     $('#admin-content').replaceChildren(); $('#admin-navigation').replaceChildren(); $('#admin-name').textContent = ''; $('#admin-avatar').textContent = ''; $('#admin-toast').textContent = ''; $('#admin-toast').hidden = true;
@@ -154,10 +157,12 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     doc.title = `${paths[currentView][0]} · PaperKnow 管理后台`;
   }
   function heading(view) {
+    const calendar = view === 'overview' ? new Date().toLocaleDateString('zh-CN', {timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'short'}) : '';
     return `<header class="page-heading">
       <button type="button" id="menu-toggle" class="icon-button" aria-label="展开后台导航" aria-controls="admin-sidebar" aria-expanded="${!$('#sidebar-backdrop').hidden}">${icon('menu')}</button>
       <h1 id="breadcrumb">${paths[view][0]}</h1>
       <div class="page-heading-actions">
+        ${calendar ? `<span class="dashboard-date">${icon('calendar')}${esc(calendar)}</span>` : ''}
         ${loadedAt ? `<span class="update-time">更新于 ${esc(loadedAt)}</span>` : ''}
         <button type="button" class="button" id="refresh-view">${icon('refresh')}刷新</button>
       </div></header>`;
@@ -408,11 +413,35 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     openDialog('支付配置尚未保存', '<p class="dialog-copy">离开将丢弃当前未保存的服务计价、渠道或商品修改。已保存的配置不受影响。</p><div class="dialog-actions"><button class="button" data-dialog-close>继续编辑</button><button class="button danger-solid" id="discard-payment-changes">放弃修改并离开</button></div>');
     $('#discard-payment-changes').onclick = () => { paymentBaselines.clear(); closeDialog(); action(); };
   }
+  // Monitoring can be disabled or slow. Keep the overview and its date selector independent.
+  function showTelemetry() {
+    const panel = $('.overview-telemetry');
+    if (!panel || !authorized || currentView !== 'overview' || !telemetry) return;
+    panel.setAttribute('aria-busy', String(telemetry.pending));
+    if (telemetry.html) panel.innerHTML = telemetry.html;
+  }
+  async function refreshTelemetry() {
+    if (!authorized || currentView !== 'overview' || telemetry?.pending) return;
+    const preview = {pending:true, html:telemetry?.html || ''};
+    telemetry = preview;
+    showTelemetry();
+    try {
+      const data = await request('/admin/monitoring');
+      if (telemetry !== preview) return;
+      preview.html = overviewMonitoring(data);
+    } catch {
+      preview.html = '<div class="telemetry-heading"><h2>运行监控</h2><span class="telemetry-state" data-tone="warn">暂时无法读取监控数据</span><button type="button" class="text-button" data-retry-monitor>重试</button></div>';
+    } finally {
+      preview.pending = false;
+      if (telemetry === preview) showTelemetry();
+    }
+  }
   async function loadView(view = currentView, { quiet = false, preserve = false, days = overviewDays } = {}) {
     if (quiet && view === 'overview' && (overviewPending !== null || doc.activeElement?.closest('.activity-targets'))) return;
     if (!authorized || quiet&&view==='monitoring'&&monitoringRequestTicket!==null) return;
     creditCodePage?.dispose();creditCodePage=null;
     if (view !== currentView) {
+      telemetry = null;
       doc.documentElement.scrollTop = 0;
       $('#admin-content').focus({preventScroll:true});
     }
@@ -427,7 +456,7 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     if(preserve&&$('#monitor-history-loading'))$('#monitor-history-loading').hidden=false;
     try {
       const query = queries[view];
-      const suffix = view==='overview' ? (days===30 ? '?days=30' : '') : view==='monitoring'?(monitoringRange==='1h'?'':'?range='+monitoringRange):view==='revenue'?'?'+revenueQueryString(revenueQuery):query ? '?' + new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), ...(query.q ? { q: query.q } : {}), ...(query.status ? { status: query.status } : {}), ...(view==='users'&&query.accountStatus?{accountStatus:query.accountStatus}:{}) }) : '';
+      const suffix = view==='overview' ? (days===7 ? '' : '?days='+days) : view==='monitoring'?(monitoringRange==='1h'?'':'?range='+monitoringRange):view==='revenue'?'?'+revenueQueryString(revenueQuery):query ? '?' + new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), ...(query.q ? { q: query.q } : {}), ...(query.status ? { status: query.status } : {}), ...(view==='users'&&query.accountStatus?{accountStatus:query.accountStatus}:{}) }) : '';
       const data = await request('/admin/' + view + suffix);
       if (!authorized || ticket !== generation) return;
       if(view==='monitoring'&&data.historyMeta&&data.historyMeta.range!==monitoringRange)throw Error('历史数据时间范围不一致，请重新选择。');
@@ -437,13 +466,22 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
       if (quiet && (doc.activeElement?.closest('.activity-targets, .record-table, #list-page-size, #search-form, #model-form, #monitoring-form, .monitor-data') || $('#monitoring-form')?.dataset.dirty === 'true' || $('.monitor-data')?.open || $('#admin-dialog').open || paymentsHaveWork() || agentHasWork() || imageHasWork())) return;
       if (query && Number.isInteger(data.page) && data.page > 0) query.page = data.page;
       if (query && query.page > Math.max(1, Math.ceil((Number(data.total) || 0) / query.pageSize))) { query.page = Math.max(1, Math.ceil((Number(data.total) || 0) / query.pageSize)); await loadView(view); return; }
-      if (view === 'overview') overviewDays = days;
+      if (view === 'overview') {
+        overviewDays = days;
+        overviewMetric ??= initialTrend(data);
+      }
       const focusedRange=doc.activeElement?.dataset?.monitorRange;
+      const restoreMetricFocus = quiet && doc.activeElement?.id === 'trend-metric';
       const restoreTrendFocus = preserve || (quiet && doc.activeElement?.matches('[data-days]'));
       if(view==='monitoring')loadedMonitoringRange=monitoringRange;
       currentData = data; loadedAt = new Date().toLocaleTimeString('zh-CN', { timeZone:'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false });
-      $('#admin-content').innerHTML = heading(view) + (view === 'overview' ? overviewPage(data, overviewDays, {icon, count, paths, serviceRow, storageName, bytes, esc, badge, date, empty}) : view==='credit-codes'?'<div data-admin-credit-codes></div>':view==='revenue'?revenuePage(data):view === 'monitoring' ? monitoringPage(data,{range:monitoringRange}) : view === 'settings' ? settingsPage(data) + manualSettingsPanel(data.userManualUrl) + agentSettingsPanel(data.agent) + researchImagesPanel(data.researchImages) : view === 'payments' ? paymentsPage(data) : listPage(view, data));
+      $('#admin-content').innerHTML = heading(view) + (view === 'overview' ? overviewPage(data, overviewDays, {icon, count, paths, serviceRow, storageName, bytes, esc, badge, date, empty}, overviewMetric) : view==='credit-codes'?'<div data-admin-credit-codes></div>':view==='revenue'?revenuePage(data):view === 'monitoring' ? monitoringPage(data,{range:monitoringRange}) : view === 'settings' ? settingsPage(data) + manualSettingsPanel(data.userManualUrl) + agentSettingsPanel(data.agent) + researchImagesPanel(data.researchImages) : view === 'payments' ? paymentsPage(data) : listPage(view, data));
       sectionLinks(view);
+      if (view === 'overview') {
+        if (restoreMetricFocus) $('#trend-metric')?.focus({preventScroll:true});
+        if (preserve || telemetry?.pending) showTelemetry();
+        else void refreshTelemetry();
+      }
       if (view==='overview' && restoreTrendFocus) $(`[data-days="${days}"]`)?.focus({preventScroll:true});
       if(view==='monitoring'&&['1h','6h','24h'].includes(focusedRange))$('[data-monitor-range="'+focusedRange+'"]')?.focus({preventScroll:true});
       if(view==='credit-codes')creditCodePage=mountAdminCreditCodes({container:$('#admin-content [data-admin-credit-codes]'),data,actorId:user.id,request,isCurrent:()=>authorized&&ticket===generation&&currentView==='credit-codes',toast,openDialog,closeDialog});
@@ -754,10 +792,11 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
       target?.focus({preventScroll:true});
       return;
     }
+    if (event.target.closest('[data-retry-monitor]')) { void refreshTelemetry(); return; }
     const periodButton = event.target.closest('[data-days]');
     if (authorized && currentView === 'overview' && periodButton) {
       const days = Number(periodButton.dataset.days);
-      if ([7,30].includes(days) && !$('.activity-panel[aria-busy=true]') && days !== overviewDays)
+      if ([7,30,90].includes(days) && !$('.activity-panel[aria-busy=true]') && days !== overviewDays)
         void loadView('overview', {preserve:true, days});
       return;
     }
@@ -769,6 +808,9 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     const link = event.target.closest('[data-view]');
     if (link) {
       event.preventDefault();
+      if (authorized && currentView === 'overview' && link.dataset.revenueRange) {
+        Object.assign(revenueQuery, newRevenueQuery(), {range:link.dataset.revenueRange});
+      }
       if (authorized && currentView === 'overview' && link.hasAttribute('data-filter') && queries[link.dataset.view]) {
         Object.assign(queries[link.dataset.view], {page:1, q:link.dataset.job || '', status:link.dataset.filter, accountStatus:''});
       }
@@ -814,6 +856,41 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     if (event.target.matches('form[data-tool-billing-form]')) saveToolBilling(event);
   });
   for (const name of ['input', 'change']) $('#admin-content').addEventListener(name, event => { if(event.target.closest('#research-image-settings-form')) $('[data-image-dirty]').hidden=!imageHasWork(); if (event.target.closest('#agent-settings-form')) { const dirty = agentHasWork(); $('[data-agent-dirty]').hidden = !dirty; $('#test-agent-connection').disabled = dirty || !currentData?.agent?.version || !currentData?.agent?.configured; } const form = event.target.closest('form[data-payment-provider], form[data-payment-product], form[data-billing-form], form[data-tool-billing-form]'); if (form) refreshPaymentDirty(form); });
+  $('#admin-content').addEventListener('change', event => {
+    if (currentView !== 'overview' || !currentData || event.target.id !== 'trend-metric') return;
+    if (!['amountCents','orders','activity'].includes(event.target.value)) return;
+    overviewMetric = event.target.value;
+    $('.activity-panel').innerHTML = activityChart(currentData, overviewDays, overviewMetric, {esc, count});
+    $('#trend-metric').focus({preventScroll:true});
+  });
+  function focusDay(group, target) {
+    if (!target || doc.activeElement === target) return;
+    group.querySelector('[tabindex="0"]').tabIndex = -1;
+    target.tabIndex = 0;
+    target.focus({preventScroll:true});
+  }
+  // A 90-day chart on a phone has only a few pixels per day. Let a finger
+  // scrub horizontally while leaving vertical page scrolling to the browser.
+  function scrubDay(event) {
+    if (event.pointerType !== 'touch' || event.isPrimary === false) return;
+    const group = event.target.closest('.activity-targets');
+    if (!group) return;
+    const box = group.getBoundingClientRect();
+    if (!box.width) return;
+    const fraction = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+    focusDay(group, group.children[Math.round(fraction * (group.childElementCount - 1))]);
+  }
+  $('#admin-content').addEventListener('pointerdown', scrubDay);
+  $('#admin-content').addEventListener('pointermove', scrubDay);
+  $('#admin-content').addEventListener('keydown', event => {
+    if (!event.target.matches('.day-target')) return;
+    const target = event.target, group = target.parentElement;
+    if (event.key === 'Escape') { target.blur(); return; }
+    const next = {ArrowLeft:target.previousElementSibling, ArrowRight:target.nextElementSibling, Home:group.firstElementChild, End:group.lastElementChild}[event.key];
+    if (!next?.focus) return;
+    event.preventDefault();
+    focusDay(group, next);
+  });
   $('#admin-content').addEventListener('keydown',event=>{const day=event.target.closest('[data-revenue-day]');if(day&&['Enter',' '].includes(event.key)){event.preventDefault();day.dispatchEvent(new win.MouseEvent('click',{bubbles:true}));}});
   $('#admin-content').addEventListener('change',event=>{if(event.target.matches('#revenue-filter [name=range]')){const custom=$('[data-revenue-custom]'),hidden=event.target.value!=='custom';custom.hidden=hidden;custom.querySelectorAll('input').forEach(input=>input.disabled=hidden);}});
   $('#admin-content').addEventListener('change', event => { if (event.target.matches('[data-payment-toggle]')) void togglePaymentChannel(event.target); if(event.target.matches('[data-tool-billing-mode]')||event.target.closest('form[data-tool-billing-form]'))updateToolBillingCost(event.target.closest('form')); if (event.target.matches('[data-billing-mode]')) updateBillingCost(event.target.closest('form')); if (event.target.matches('[name="bundleKey"], [name="membershipKey"]')) { const prefix = event.target.name === 'bundleKey' ? 'bundle' : 'membership', row = event.target.closest(`[data-${prefix}-row]`), title = row?.querySelector(`[name="${prefix}Title"]`); if (title && !title.value.trim()) title.value = literatureBillingTitle(event.target.value)||allBillableServices().find(service => service.key === event.target.value)?.title || ''; if (row) {const form=event.target.closest('form');row.querySelector('[data-quantity-label]').textContent=itemQuotaLabel(form.dataset.paymentProduct,event.target.value);refreshPaymentDirty(form);} } });
@@ -858,7 +935,7 @@ export function createAdminPage(doc, { navigate, requestTimeoutMs = 30_000, poll
     }
   }
   const ready = initialize();
-  const destroy = () => { creditCodePage?.dispose();creditCodePage=null;generation++; authorized = false; currentData = null; win.clearInterval(polling); win.clearTimeout(toastTimer); };
+  const destroy = () => { creditCodePage?.dispose();creditCodePage=null;generation++; authorized = false; currentData = null; telemetry = null; win.clearInterval(polling); win.clearTimeout(toastTimer); };
   win.addEventListener('pagehide', destroy, { once: true });
   return { ready, destroy };
 }
