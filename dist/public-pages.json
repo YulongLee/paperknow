@@ -3,13 +3,13 @@
     {
       "slug": "/features/",
       "file": "features/index.html",
-      "modifiedAt": "2026-12-12",
+      "modifiedAt": "2026-12-20",
       "title": "AI 论文与科研工具｜文献研读、写作、检测与排版"
     },
     {
       "slug": "/features/ai-writing/",
       "file": "features/ai-writing/index.html",
-      "modifiedAt": "2026-12-16",
+      "modifiedAt": "2026-12-20",
       "title": "AI论文写作与毕业论文初稿生成｜提纲、分章写作和 Word 导出"
     },
     {
@@ -39,13 +39,13 @@
     {
       "slug": "/features/ppt/",
       "file": "features/ppt/index.html",
-      "modifiedAt": "2026-12-12",
+      "modifiedAt": "2026-12-20",
       "title": "毕业答辩 PPT 制作｜论文转 PPT、开题汇报与可编辑 PPTX"
     },
     {
       "slug": "/features/format/",
       "file": "features/format/index.html",
-      "modifiedAt": "2026-11-04",
+      "modifiedAt": "2026-12-20",
       "title": "论文格式自动排版｜上传模板与原文，生成Word副本"
     },
     {
@@ -93,7 +93,7 @@
     {
       "slug": "/features/pdf-translation/",
       "file": "features/pdf-translation/index.html",
-      "modifiedAt": "2026-12-12",
+      "modifiedAt": "2026-12-20",
       "title": "PDF论文翻译｜中英全文翻译、双语对照阅读与译文下载"
     },
     {
@@ -105,7 +105,7 @@
     {
       "slug": "/features/ai-detection/",
       "file": "features/ai-detection/index.html",
-      "modifiedAt": "2026-12-12",
+      "modifiedAt": "2026-12-20",
       "title": "论文AI率检测｜AIGC 疑似片段标注、逐句建议与报告下载"
     },
     {
@@ -129,32 +129,32 @@
     {
       "slug": "/guides/",
       "file": "guides/index.html",
-      "modifiedAt": "2026-12-12",
+      "modifiedAt": "2026-12-20",
       "title": "论文与科研工具使用指南"
     },
     {
       "slug": "/guides/paper-outline/",
       "file": "guides/paper-outline/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "论文提纲自动生成｜专属结构、章节篇幅与内容设置"
+      "modifiedAt": "2026-12-20",
+      "title": "论文提纲自动生成｜8,000 字毕业论文的五章分配与 Word 样章"
     },
     {
       "slug": "/guides/material-comparison/",
       "file": "guides/material-comparison/index.html",
-      "modifiedAt": "2026-12-12",
+      "modifiedAt": "2026-12-20",
       "title": "论文检测报告怎么看｜原文标注、来源对照与修改建议"
     },
     {
       "slug": "/guides/docx-format/",
       "file": "guides/docx-format/index.html",
-      "modifiedAt": "2026-10-29",
-      "title": "DOCX 文稿排版步骤｜上传模板、上传原文、AI 排版"
+      "modifiedAt": "2026-12-20",
+      "title": "DOCX 文稿排版步骤｜套用学校模板，核对目录、表格与页码"
     },
     {
       "slug": "/guides/research-ppt/",
       "file": "guides/research-ppt/index.html",
-      "modifiedAt": "2026-11-04",
-      "title": "开题与毕业答辩PPT制作｜材料、网页预览与PPTX导出"
+      "modifiedAt": "2026-12-20",
+      "title": "5 分钟毕业答辩 PPT 怎么做｜8 页结构、逐页讲稿要点与时间分配"
     },
     {
       "slug": "/guides/research-charts/",

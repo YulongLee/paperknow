@@ -3,12 +3,13 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {featurePages,guidePages} from '../src/public-feature-content.mjs';
 import {infoPages} from '../src/public-info-content.mjs';
+import {publicExample} from './public-examples.mjs';
 import {buildPublicSamples} from './build-public-samples.mjs';
 
 const projectRoot=fileURLToPath(new URL('../',import.meta.url));
 export const siteURL='https://paperknow.cn';
 export const updatedAt='2026-11-04';
-export const homeModifiedAt='2026-12-14';
+export const homeModifiedAt='2026-12-20';
 const siteName='PaperKnow科研助手';
 const operator='oneshowailab-paperknow';
 const email='contact@oneshowailab.com';
@@ -16,10 +17,10 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const json=value=>JSON.stringify(value).replace(/</g,'\\u003c');
 const categoryNames={writing:'AI 写作',literature:'文献研读',reduce:'降重复率',aigc:'降AI率',detection:'论文检测',ppt:'PPT 创作',format:'格式排版',research:'科研工具'};
 const titleFor=page=>page.title.includes('PaperKnow')?page.title:`${page.title}｜PaperKnow`;
-const homeTitle=siteName;
+const homeTitle='PaperKnow 科研助手｜AI 论文写作与文献研读';
 // Google Search Console publishes this ownership tag on the canonical homepage only.
 const googleVerification='<meta name="google-site-verification" content="OJaTp5Xr_bd7TlXo1mwapXFUUxwVJ4QJFX1RE5S40ZE" />';
-const homeDescription='PaperKnow科研助手支持 AI 论文写作、开题报告、文献综述等 10 类任务。用自己的资料生成可编辑的 Word 初稿，继续做 PDF 论文翻译、论文检测与报告定向优化、DOCX 排版、答辩 PPT、科研绘图及公式编辑。文稿与资料统一云端管理。';
+const homeDescription='在 PaperKnow 研读和翻译 PDF 文献，用自己的资料生成提纲与 Word 初稿。支持毕业论文、开题报告等 10 类写作与研究任务，提供论文检测、报告定向优化、DOCX 排版、答辩 PPT、科研绘图和公式编辑。资料统一云端管理。';
 // Shared categories have multiple views. Route each topic to its actual starting point.
 const startingViews=new Map([
  ['/features/ai-detection/','view=ai'],
@@ -86,7 +87,6 @@ function pageCards(pages){
 function samplesHTML(slug){
  const samples={
   '/features/data-analysis/':{text:'用四条虚构的阅读记录试算。选择“阅读时长（分钟）”列，比较跳过缺失值和填零的差别。',files:[['reading-time.csv','下载阅读时长示例（CSV）']]},
-  '/guides/paper-outline/':{text:'下面是一份自制结构示例，用于观察标题层级与材料安排，不是 AI 生成的正文，也不包含真实研究结果。',files:[['paper-outline.txt','下载大纲结构示例（TXT）']]},
   '/guides/material-comparison/':{text:'这两份自制文本共享一个完整段落。JSON 结果由网站同版本的本地比对引擎实际计算，可用给定原文复现；不是全网查重，也不代表真实用户论文。',files:[['comparison-paper.txt','下载待比对文本'],['comparison-reference.txt','下载对照文本'],['comparison-result.json','查看实际比对结果（JSON）']]},
   '/guides/research-charts/':{text:'下图使用自制演示数值，由网站同版本基础图表渲染函数生成。CSV 与 SVG 用于核对数值和图形关系，与当前 AI 绘图生成流程分开，不代表真实研究发现。',image:true,files:[['research-data.csv','下载示例数据（CSV）'],['research-chart.svg','下载实际生成的图形（SVG）']]}
  };
@@ -95,6 +95,10 @@ function samplesHTML(slug){
  return `<section class="public-section"><h2>自制样本与复现材料</h2><p>${sample.text}</p>${sample.image?'<img class="public-sample-image" src="/samples/research-chart.svg" width="1200" height="750" alt="自制数据的分组柱状图：四组方案 A 与方案 B 数值，不代表真实研究结果" loading="lazy">':''}<div class="public-sample-links">${sample.files.map(([file,label])=>`<a href="/samples/${file}" download>${label} <span aria-hidden="true">↓</span></a>`).join('')}</div></section>`;
 }
 function renderPage(page,pages,header){
+ const example=publicExample(page.slug);
+ const exampleFirst=example&&page.slug.startsWith('/features/');
+ const exampleLink=example?`<a href="#example">${escape(example.action)}</a>`:'';
+ const exampleHTML=example?.html||samplesHTML(page.slug);
  const sectionHTML=(page.sections||[]).map(renderSection).join('');
  const related=(page.related||[]).map(slug=>pages.find(p=>p.slug===slug)).filter(Boolean);
  const action=workspaceAction(page);
@@ -102,7 +106,7 @@ function renderPage(page,pages,header){
  const contactAction=page.slug==='/contact/'?`<a class="public-button" href="mailto:${email}">邮件联系支持 <span aria-hidden="true">↗</span></a>`:'';
  const cardPages=page.directory==='features'?featurePages:page.directory==='guides'?guidePages:null;
  const faq=page.faqs?.length?`<section class="public-section public-faq"><h2>常见问题</h2>${page.faqs.map((q,i)=>`<details${i===0?' open':''}><summary>${escape(q.question)}</summary><p>${escape(q.answer)}</p></details>`).join('')}</section>`:'';
- return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">${pageMetadata(page)}<link rel="icon" type="image/svg+xml" href="/brand/paperknow-symbol.svg"><link rel="preload" href="/brand/fonts/paperknow-nav.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/home-refresh.css"><link rel="stylesheet" href="/brand/brand.css"><link rel="stylesheet" href="/public-site.css"><link rel="stylesheet" href="/brand/ambient.css"><script type="module" src="/public-site.mjs"></script></head><body class="public-site" data-category="${escape(page.category||'')}"><a href="#public-main" class="public-skip">跳到主要内容</a>${header}<main id="public-main"><div class="public-shell">${breadcrumbs(page)}</div><section class="public-hero"><div class="public-shell"><p class="public-eyebrow">${escape(page.eyebrow||'PAPERKNOW · 产品与使用')}</p><h1>${escape(page.h1)}</h1><p class="public-intro">${escape(page.intro)}</p><div class="public-actions">${contactAction||`<a class="public-button" href="${action}">${escape(actionText)} <span aria-hidden="true">→</span></a>`}<a class="public-text-link" href="${page.slug==='/features/'?'/guides/':'/features/'}">${page.slug==='/features/'?'查看使用指南':'查看全部功能'} <span aria-hidden="true">↗</span></a></div><p class="public-updated">说明更新于 ${page.modifiedAt||updatedAt} · 具体能力以工具内当前状态为准</p></div></section><div class="public-shell public-reading-layout"><article class="public-article">${cardPages?pageCards(cardPages):''}${sectionHTML}${samplesHTML(page.slug)}${faq}${related.length?`<section class="public-section"><h2>继续了解</h2><ul class="public-related">${related.map(p=>`<li><a href="${p.slug}">${escape(p.title)} <span aria-hidden="true">→</span></a></li>`).join('')}</ul></section>`:''}</article>${page.sections?.length?`<aside class="public-toc"><h2>本页内容</h2><nav aria-label="本页内容">${page.sections.map((s,i)=>`<a href="#section-${i+1}">${escape(s.heading)}</a>`).join('')}${faq?'<a href="#public-faq">常见问题</a>':''}</nav><a class="public-button public-button-outline" href="${action}">${escape(actionText)}</a></aside>`:''}</div></main>${footer()}</body></html>`.replace('<section class="public-section public-faq">','<section class="public-section public-faq" id="public-faq">');
+ return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">${pageMetadata(page)}<link rel="icon" type="image/svg+xml" href="/brand/paperknow-symbol.svg"><link rel="preload" href="/brand/fonts/paperknow-nav.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/home-refresh.css"><link rel="stylesheet" href="/brand/brand.css"><link rel="stylesheet" href="/public-site.css"><link rel="stylesheet" href="/brand/ambient.css"><script type="module" src="/public-site.mjs"></script></head><body class="public-site" data-category="${escape(page.category||'')}"><a href="#public-main" class="public-skip">跳到主要内容</a>${header}<main id="public-main"><div class="public-shell">${breadcrumbs(page)}</div><section class="public-hero"><div class="public-shell"><p class="public-eyebrow">${escape(page.eyebrow||'PAPERKNOW · 产品与使用')}</p><h1>${escape(page.h1)}</h1><p class="public-intro">${escape(page.intro)}</p><div class="public-actions">${contactAction||`<a class="public-button" href="${action}">${escape(actionText)} <span aria-hidden="true">→</span></a>`}${example?`<a class="public-text-link" href="#example">${escape(example.action)} <span aria-hidden="true">↓</span></a>`:`<a class="public-text-link" href="${page.slug==='/features/'?'/guides/':'/features/'}">${page.slug==='/features/'?'查看使用指南':'查看全部功能'} <span aria-hidden="true">↗</span></a>`}</div><p class="public-updated">说明更新于 ${page.modifiedAt||updatedAt} · 具体能力以工具内当前状态为准</p></div></section><div class="public-shell public-reading-layout"><article class="public-article">${cardPages?pageCards(cardPages):''}${exampleFirst?exampleHTML+sectionHTML:sectionHTML+exampleHTML}${faq}${related.length?`<section class="public-section"><h2>继续了解</h2><ul class="public-related">${related.map(p=>`<li><a href="${p.slug}">${escape(p.title)} <span aria-hidden="true">→</span></a></li>`).join('')}</ul></section>`:''}</article>${page.sections?.length?`<aside class="public-toc"><h2>本页内容</h2><nav aria-label="本页内容">${exampleFirst?exampleLink:''}${page.sections.map((s,i)=>`<a href="#section-${i+1}">${escape(s.heading)}</a>`).join('')}${exampleFirst?'':exampleLink}${faq?'<a href="#public-faq">常见问题</a>':''}</nav><a class="public-button public-button-outline" href="${action}">${escape(actionText)}</a></aside>`:''}</div></main>${footer()}</body></html>`.replace('<section class="public-section public-faq">','<section class="public-section public-faq" id="public-faq">');
 }
 
 export async function buildPublicSite({outDir=resolve(projectRoot,'dist')}={}){
@@ -113,9 +117,9 @@ export async function buildPublicSite({outDir=resolve(projectRoot,'dist')}={}){
  if(!header)throw new Error('Homepage header missing');
  const publicHeader=header.replace('class="nav-active" href="/" aria-current="page"','href="/"').replace('href="#download"','href="/#download"').replace('href="#plans"','href="/#plans"').replace(/\sdata-service-start(?:="[^"]*"|='[^']*')?/g,'');
  const pages=[
-  {slug:'/features/',modifiedAt:'2026-12-12',title:'AI 论文与科研工具｜文献研读、写作、检测与排版',h1:'按研究任务选择论文与科研工具',eyebrow:'PAPERKNOW · 功能介绍',description:'在 PaperKnow 查找文献研读与翻译、参考文献格式转换、问卷设计、数据分析、AI 写作、论文检测、修改排版、答辩 PPT 和科研绘图工具。',intro:'选题阶段可以从文献检索、开题报告或问卷设计开始。有了初稿，可以核对引用、检查重复内容、按学校模板排版，或制作答辩 PPT。',directory:'features'},
+  {slug:'/features/',modifiedAt:'2026-12-20',title:'AI 论文与科研工具｜文献研读、写作、检测与排版',h1:'按研究任务选择论文与科研工具',eyebrow:'PAPERKNOW · 功能介绍',description:'在 PaperKnow 查找文献研读与翻译、参考文献格式转换、问卷设计、数据分析、AI 写作、论文检测、修改排版、答辩 PPT 和科研绘图工具。',intro:'选题阶段可以从文献检索、开题报告或问卷设计开始。有了初稿，可以核对引用、检查重复内容、按学校模板排版，或制作答辩 PPT。',directory:'features'},
   ...featurePages,
-  {slug:'/guides/',modifiedAt:'2026-12-12',title:'论文与科研工具使用指南',h1:'论文从提纲到答辩，分步查看操作示例',eyebrow:'PAPERKNOW · 使用指南',description:'通过 PaperKnow 的提纲、查重报告、DOCX 排版、答辩 PPT 与科研绘图示例，了解要准备哪些材料、如何操作和复核结果。',intro:'写作前可以下载提纲示例。已有文稿时，按指南核对检测报告、模板样式和汇报图表。',directory:'guides'},
+  {slug:'/guides/',modifiedAt:'2026-12-20',title:'论文与科研工具使用指南',h1:'论文从提纲到答辩，分步查看操作示例',eyebrow:'PAPERKNOW · 使用指南',description:'通过 PaperKnow 的提纲、查重报告、DOCX 排版、答辩 PPT 与科研绘图示例，了解要准备哪些材料、如何操作和复核结果。',intro:'写作前可以下载提纲示例。已有文稿时，按指南核对检测报告、模板样式和汇报图表。',directory:'guides'},
   ...guidePages,...infoPages.filter(p=>p.publish!==false)
  ];
  const slugs=new Set();

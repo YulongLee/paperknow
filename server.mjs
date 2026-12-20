@@ -39,7 +39,7 @@ const legacyWorker=startWorker(db,config),thesisWorker=startThesisWorker(db,conf
 const worker={async tick(){await legacyWorker.tick();await thesisWorker.tick();await outlineWorker.tick();await methodWorker.tick();await writingWorker.tick();await toolWorker.tick();await documentWorker.tick();await translationWorker.tick();await webSimilarityWorker.tick();},cancel(id){legacyWorker.cancel(id);thesisWorker.cancel(id);outlineWorker.cancel(id);methodWorker.cancel(id);writingWorker.cancel(id);toolWorker.cancel(id);documentWorker.cancel(id);translationWorker.cancel(id);webSimilarityWorker.cancel(id);},async stop(){await Promise.all([legacyWorker.stop(),thesisWorker.stop(),outlineWorker.stop(),methodWorker.stop(),writingWorker.stop(),toolWorker.stop(),documentWorker.stop(),translationWorker.stop(),webSimilarityWorker.stop()]);}};
 const backgroundCleanups=[];config={...config,registerBackgroundCleanup:fn=>backgroundCleanups.push(fn)};
 const api=createAPI(db,worker,config),root=resolve('dist');
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.xml':'application/xml; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.csv':'text/csv; charset=utf-8'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.xml':'application/xml; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.csv':'text/csv; charset=utf-8','.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation'};
 const publicPages=new Map();
 try{for(const page of JSON.parse(readFileSync(resolve(root,'public-pages.json'),'utf8')).pages||[]){if(/^\/(?:[a-z0-9-]+\/)+$/.test(page.slug)&&page.file===page.slug.slice(1)+'index.html')publicPages.set(page.slug,page.file);}}catch{/* A fresh checkout can still serve the workspace before the first build. */}
 const privateHTML=new Set(['/workspace.html','/auth.html','/admin.html','/service.html','/brand-preview.html','/precheck','/precheck/','/precheck/index.html']);
@@ -61,6 +61,10 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),path=decodeURIComponent(url.pathname);
     const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'};
     if(privateHTML.has(path)||path==='/public-pages.json')headers['X-Robots-Tag']='noindex';
+    if(/^\/samples\/classroom-(?:(?:draft|template|formatted)\.docx|defense\.pptx)$/.test(path)){
+      headers['X-Robots-Tag']='noindex';
+      headers['Content-Disposition']='attachment; filename="'+path.slice('/samples/'.length)+'"';
+    }
     if(path==='/index.html'){res.writeHead(308,{...headers,Location:'/'+url.search}).end();return;}
     const candidate=path.toLowerCase().replace(/\/index\.html$/,'/');
     const publicPath=publicPages.has(candidate)?candidate:publicPages.has(candidate+'/')?candidate+'/':null;

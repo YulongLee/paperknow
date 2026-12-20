@@ -26,13 +26,13 @@ test('Baidu ownership verification serves the unmodified official file publicly 
   assert.equal(await head.text(),'');
 });
 const pageUpdateDates=new Map([
-  ['/','2026-12-14'],
-  ...['ai-writing','reduce-ai','reduce-similarity'].map(name=>['/features/'+name+'/','2026-12-16']),
-  ...['/features/','/guides/','/guides/material-comparison/',
-    ...['ai-reading','similarity-check','ppt','research-tools',
-      'ai-detection','pdf-translation','citation-format','questionnaire','data-analysis','formula-editor'
-    ].map(name=>'/features/'+name+'/')].map(slug=>[slug,'2026-12-12']),
-  ['/guides/docx-format/','2026-10-29'],
+  ...['/','/features/','/guides/','/features/ai-writing/','/features/format/',
+    '/features/ai-detection/','/features/pdf-translation/','/guides/paper-outline/',
+    '/guides/docx-format/','/guides/research-ppt/','/features/ppt/','/guides/material-comparison/'].map(slug=>[slug,'2026-12-20']),
+  ...['reduce-ai','reduce-similarity'].map(name=>['/features/'+name+'/','2026-12-16']),
+  ...['ai-reading','similarity-check','research-tools',
+      'citation-format','questionnaire','data-analysis','formula-editor'
+    ].map(name=>'/features/'+name+'/').map(slug=>[slug,'2026-12-12']),
   ['/terms/','2026-11-14'],
 ]);
 const expectedModifiedAt=slug=>pageUpdateDates.get(slug)??'2026-11-04';
@@ -151,7 +151,7 @@ test('share metadata and structured data agree with canonical URLs without fabri
 
 test('homepage metadata describes shipped research workflows and keeps its own modification date',()=>{
   const {document}=pages.get('/'),description=meta(document,'description');
-  assert.equal(document.title,'PaperKnow科研助手');
+  assert.equal(document.title,'PaperKnow 科研助手｜AI 论文写作与文献研读');
   for(const capability of ['10 类','PDF','翻译','报告定向优化','论文检测','PPT','DOCX','云端管理','科研绘图','公式'])assert.ok(description.includes(capability),capability);
   assert.doesNotMatch(description,/待接入|尚未开放|在线 AI 与检索能力以实际开放状态为准/);
   const data=JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'];
@@ -456,4 +456,86 @@ test('public pages retain both verified filing links and a separate footer layou
  }
  const css=await readFile('dist/public-site.css','utf8');
  assert.match(css,/\.public-site \.public-footer\{display:block/);
+});
+
+test('public examples can be opened and downloaded before login without JavaScript', async()=>{
+ const writing=['paper-outline.txt','classroom-draft.docx'];
+ const format=['classroom-template.docx','classroom-draft.docx','classroom-formatted.docx'];
+ const defense=['classroom-defense.pptx'];
+ for(const [path,files] of [
+  ['/features/ai-writing/',writing],['/guides/paper-outline/',writing],
+  ['/features/format/',format],['/guides/docx-format/',format],
+  ['/features/ppt/',defense],['/guides/research-ppt/',defense],
+  ['/features/ai-detection/',[]],['/features/pdf-translation/',[]],
+ ]){
+  const {document}=pages.get(path);
+  assert.equal(document.querySelectorAll('#example').length,1,path);
+  assert.ok(document.querySelector('.public-actions a[href="#example"]'),path);
+  assert.ok(document.querySelector('.public-toc a[href="#example"]'),path);
+  const sample=document.querySelector('article #example');
+  assert.ok(sample.querySelector('h2#example-title'),path);
+  assert.equal(sample.querySelector('script, form, iframe'),null,path);
+  assert.deepEqual([...sample.querySelectorAll('a[download]')].map(a=>a.pathname),files.map(f=>'/samples/'+f),path);
+  assert.equal(document.querySelector('article').firstElementChild===sample,path.startsWith('/features/'),path);
+ }
+ assert.equal(pages.get('/').document.querySelectorAll('a[href$="/#example"]').length,3);
+ for(const [path,{document}] of pages)for(const link of document.querySelectorAll('a[href$="#example"]')){
+  assert.ok(pages.get(link.pathname)?.document.querySelector('#example'),path+' -> '+link.href);
+ }
+});
+
+test('new office samples serve the generated files directly, with attachment and noindex headers',async()=>{
+ for(const file of ['classroom-template.docx','classroom-draft.docx','classroom-formatted.docx','classroom-defense.pptx']){
+  const built=await readFile(join(output,'samples',file));
+  assert.ok(built.length>2000);
+  for(const method of ['GET','HEAD']){
+   const response=await get('/samples/'+file,method);
+   assert.equal(response.status,200,file);
+   const kind=file.endsWith('.docx')?'wordprocessingml.document':'presentationml.presentation';
+   assert.equal(response.headers.get('content-type'),'application/vnd.openxmlformats-officedocument.'+kind);
+   assert.equal(response.headers.get('content-disposition'),'attachment; filename="'+file+'"');
+   assert.equal(response.headers.get('x-robots-tag'),'noindex');
+   const bytes=Buffer.from(await response.arrayBuffer());
+   assert.equal(bytes.length,method==='GET'?built.length:0);
+   if(method==='GET')assert.ok(bytes.equals(built),'deployed sample differs from reproducible build for '+file);
+  }
+ }
+ assert.equal((await get('/samples/classroom-missing.docx')).status,404);
+});
+
+test('example figures and translated qualifications match their visible explanations',()=>{
+ const tableValues=(path,heading)=> {
+  const table=[...pages.get(path).document.querySelectorAll('article table')].find(el=>el.querySelector('thead').textContent.includes(heading));
+  return [...table.querySelectorAll('tbody tr')].map(tr=>parseInt(tr.cells[1].textContent.replace(/,/g,''),10));
+ };
+ const words=tableValues('/guides/paper-outline/','目标字数');
+ assert.equal(words.length,5);
+ assert.equal(words.reduce((a,b)=>a+b),8000);
+ const seconds=tableValues('/guides/research-ppt/','时长');
+ assert.equal(seconds.length,8);
+ assert.equal(seconds.reduce((a,b)=>a+b),300);
+ const compare=pages.get('/features/format/').document.querySelectorAll('.example-sheet p');
+ assert.equal(compare.length,2);
+ assert.equal(compare[0].textContent,compare[1].textContent);
+ assert.equal(compare[0].textContent,pages.get('/features/ai-writing/').document.querySelector('.example-page p').textContent);
+ const example=pages.get('/features/ai-detection/').document.querySelector('#example');
+ assert.match(example.textContent,/自制演示/);
+ assert.match(example.textContent,/未判定/);
+ const [rate,total,flagged]=example.querySelector('.example-score').textContent.replaceAll(',','').match(/\d+/g).map(Number);
+ assert.equal(rate,100*flagged/total);
+ const bilingual=pages.get('/features/pdf-translation/').document.querySelectorAll('#example mark');
+ assert.deepEqual([...bilingual].map(mark=>mark.textContent),['not significant','class size','无统计学意义','班级人数']);
+});
+
+test('report guide quotes the exact shared passage from the two downloadable sources',async()=>{
+ const {document}=pages.get('/guides/material-comparison/');
+ const text=document.querySelector('article').textContent;
+ const phrase='反馈内容需要提供可以执行的改进方向，并在后续任务中检查改进情况。';
+ assert.ok(text.includes(phrase));
+ assert.ok(text.includes('转述仍需标注来源'));
+ for(const file of ['comparison-paper.txt','comparison-reference.txt']){
+  const content=await readFile(join(output,'samples',file),'utf8');
+  assert.ok(content.includes(phrase));
+  assert.ok(document.querySelector('a[href="/samples/'+file+'"]'));
+ }
 });
