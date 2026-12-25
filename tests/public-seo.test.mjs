@@ -26,7 +26,8 @@ test('Baidu ownership verification serves the unmodified official file publicly 
   assert.equal(await head.text(),'');
 });
 const pageUpdateDates=new Map([
-  ...['/','/features/','/guides/','/features/ai-writing/','/features/format/',
+  ['/','2026-12-25'],
+  ...['/features/','/guides/','/features/ai-writing/','/features/format/',
     '/features/ai-detection/','/features/pdf-translation/','/guides/paper-outline/',
     '/guides/docx-format/','/guides/research-ppt/','/features/ppt/','/guides/material-comparison/'].map(slug=>[slug,'2026-12-20']),
   ...['reduce-ai','reduce-similarity'].map(name=>['/features/'+name+'/','2026-12-16']),

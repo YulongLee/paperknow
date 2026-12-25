@@ -46,18 +46,29 @@ test('homepage dependencies and media are local files shipped with the site',asy
  }
 });
 
-test('the study demo is readable without JS and fits the homepage asset budget',async t=>{
+test('sample files are usable without JS and the homepage fits the asset budget',async t=>{
  const doc=documentFor(t),study=doc.querySelector('.study');
- assert.match(study.querySelector('figure').getAttribute('aria-label'),/模拟数据/);
- assert.match(study.querySelector('.study-foot').textContent,/模拟数据/);
+ const cards=[...doc.querySelectorAll('#sample-grid a[data-sample]')];
+ assert.deepEqual(cards.map(a=>a.pathname),['/samples/classroom-draft.docx','/samples/comparison-result.json','/samples/classroom-defense.pptx']);
+ for(const el of [...cards,...study.querySelectorAll('a[download]')]){
+  assert.ok((await stat(new URL('../dist'+el.pathname,import.meta.url))).size>0);
+ }
+ const report=JSON.parse(await readFile(new URL('../dist/samples/comparison-result.json',import.meta.url),'utf8'));
+ assert.ok(study.querySelector('.ratio-ring').textContent.includes((report.ratio*100).toFixed(1)+'%'));
+ assert.match(study.querySelector('#study-report').textContent,/两份自制示例材料.*不代表全网/);
  assert.equal(study.querySelector('[role="tablist"]').hidden,true);
  assert.equal(study.querySelectorAll('[role="tabpanel"]:not([hidden])').length,1);
- assert.match(study.querySelector('#study-outline').textContent,/研究设计/);
- for(const platform of ['macos','windows']){
-  assert.ok(doc.querySelector('.hero .desktop-shortcuts a[href="#download-'+platform+'"]'));
-  assert.equal(doc.getElementById('download-'+platform).dataset.desktopCard,platform);
- }
- const paths=new Set();
+ assert.match(study.querySelector('#study-paper').textContent,/研究方法与材料/);
+ assert.deepEqual([...doc.querySelectorAll('.hero a[href^="#download"]')].map(a=>a.hash),['#download-windows','#download-macos']);
+ assert.deepEqual([...doc.querySelectorAll('.platforms [data-client]')].map(el=>el.getAttribute('aria-controls')),['download-windows','download-macos']);
+ assert.ok(doc.querySelector('.header-download[href="#download"]'));
+ for(const platform of ['macos','windows'])assert.equal(doc.getElementById('download-'+platform).dataset.desktopCard,platform);
+ const tools=[...doc.querySelectorAll('#product a')];
+ assert.deepEqual(tools.map(a=>a.hash),categories.map(key=>'#category/'+key));
+ const sprite=tools[0].querySelector('use').getAttribute('href').split('#')[0];
+ const symbols=await readFile(new URL('../dist'+sprite,import.meta.url),'utf8');
+ for(const category of categories)assert.ok(symbols.includes('<symbol id="'+category+'"'));
+ const paths=new Set([sprite]);
  for(const el of doc.querySelectorAll('img[src],link[rel="icon"],link[rel="stylesheet"],link[as="font"]')){
   const path=el.getAttribute('href')||el.getAttribute('src');
   paths.add(path);
@@ -109,20 +120,35 @@ test('the tools menu closes on Escape and outside clicks without changing the se
  doc.querySelector('h1').click();assert.equal(menu.open,false);
 });
 
-test('every homepage capability keeps the corresponding workspace and public explanation reachable',t=>{
- const document=documentFor(t);
- assert.deepEqual([...document.querySelectorAll('[data-feature-tab]')].map(node=>node.dataset.featureTab),categories);
+test('each tool is visible before the demonstrations and has an entry, menu link and public explanation',t=>{
+ const doc=documentFor(t),tools=doc.getElementById('product'),features=doc.getElementById('capabilities');
+ assert.ok(tools.compareDocumentPosition(features)&doc.defaultView.Node.DOCUMENT_POSITION_FOLLOWING);
+ assert.equal(tools.querySelectorAll('a').length,categories.length);
  for(const category of categories){
-  const panel=document.querySelector(`[data-feature-panel="${category}"]`);
-  assert.ok(panel,category);
   const destination=`/workspace.html#category/${category}`;
-  assert.ok(panel.querySelector(`a[href="${destination}"]`),`direct capability entry: ${category}`);
-  assert.ok(document.querySelector(`#main-nav a[href="${destination}"]`),`navigation entry: ${category}`);
+  const shortcut=tools.querySelector(`a[href="${destination}"]`);
+  assert.ok(shortcut,category);
+  assert.equal(shortcut.closest('[hidden],details'),null);
+  assert.ok(shortcut.querySelector(`use[href$="#${category}"]`));
+  assert.ok(doc.querySelector(`#main-nav a[href="${destination}"]`),`navigation entry: ${category}`);
   const information=featurePages.find(page=>page.category===category);
   assert.ok(information,`published explanation exists: ${category}`);
-  assert.ok(panel.querySelector(`a[href="${information.slug}"]`),`public explanation: ${category}`);
-  assert.doesNotMatch(panel.textContent,/尚未接入|待接入|尚未开放|待开放/,'released workflows are not described as disconnected placeholders');
-  assert.match(panel.textContent,/示意|示例/,'a product preview is distinguishable from an actual user result');
+  assert.ok(doc.querySelector(`a[href="${information.slug}"]`),`public explanation: ${category}`);
+ }
+ assert.doesNotMatch(features.textContent,/尚未接入|待接入|尚未开放|待开放/);
+ assert.deepEqual([...features.querySelectorAll('h3')].map(h=>h.textContent.trim()),['文献研读','AI 论文写作','论文检测与修改','排版与答辩']);
+ for(const group of features.querySelectorAll('[role=tablist]'))assert.match(group.getAttribute('aria-label'),/演示/);
+ assert.match(doc.querySelector('.worktitle').textContent,/演示项目/);
+ assert.match(doc.querySelector('#demo-text').textContent,/模拟数据/);
+});
+
+test('public writing and translation guides stay accessible without running a workspace or preview script',t=>{
+ const doc=documentFor(t);
+ for(const slug of ['proposal','literature-review','journal-writing','pdf-translation']){
+  const path='/features/'+slug+'/';
+  assert.ok(featurePages.some(page=>page.slug===path),path);
+  const links=[...doc.querySelectorAll(`main a[href="${path}"]`)];
+  assert.ok(links.some(a=>a.textContent.trim()&&!a.closest('[hidden],[inert],dialog,template')),path);
  }
 });
 
@@ -143,7 +169,7 @@ test('homepage task shortcuts cover the shipped writing catalog including the to
 test('plan cards are previews that retain selection routes without a checkout or embedded payment form',t=>{
  const document=documentFor(t),summary=document.querySelector('[data-home-plan-summary]');
  assert.ok(summary);
- const routes={membership:'plans',credits:'recharge',bundle:'bundles'};
+ const routes={credits:'recharge',membership:'plans',bundle:'bundles'};
  assert.deepEqual([...summary.querySelectorAll('[data-home-plan]')].map(node=>node.dataset.homePlan),Object.keys(routes));
  for(const [type,route] of Object.entries(routes)){
   assert.ok(summary.querySelector(`[data-home-plan-price="${type}"]`));
@@ -174,48 +200,50 @@ test('FAQ explains evidence limits, voluntary uploads, fees and exports without 
  for(const path of ['/features/','/guides/','/help/','/privacy/','/terms/','/contact/','/about/'])assert.ok(document.querySelector(`a[href="${path}"]`),path);
 });
 
-test('all sample actions open a labeled preview and preserve their actual task destination',async t=>{
- const dom=new JSDOM(html,{url:'https://paperknow.cn/',runScripts:'outside-only'}),window=dom.window,document=window.document;
- t.after(()=>window.close());
- window.matchMedia=media=>({media,matches:true,addEventListener(){},removeEventListener(){}});
- window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
- window.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new window.Event('close'));};
- window.fetch=async path=>({ok:path!=='/api/auth/me',status:path==='/api/auth/me'?401:200,json:async()=>path==='/api/desktop/releases'?{version:'0.1.0',releases:[]}:path==='/api/payments/options'?{enabled:false,products:[]}: {}});
- window.eval(script);
- await new Promise(resolve=>setTimeout(resolve,0));
- const samples={outline:['.mini-outline','/workspace.html#category/writing'],report:['.mini-comparison','/workspace.html#category/detection'],revision:['.mini-revision','/workspace.html#category/reduce']};
- for(const [key,[preview,route]] of Object.entries(samples)){
-  const action=document.querySelector(`[data-example="${key}"]`);
-  assert.ok(action,key);
-  action.focus();action.click();
-  assert.equal(document.querySelector('#home-dialog').open,true);
-  assert.match(document.querySelector('#home-dialog-title').textContent,/示例/);
-  const body=document.querySelector('#home-dialog-body');
-  assert.ok(body.querySelector(preview),`actual preview cloned for ${key}`);
-  assert.ok(body.querySelector(`a[href="${route}"]`));
-  assert.match(body.textContent,/示例|当前未|不是一次实际检测结果/);
-  document.querySelector('#dialog-close').click();
-  assert.equal(document.querySelector('#home-dialog').open,false);
-  assert.equal(document.activeElement,action,'closing a preview returns focus to its trigger');
+test('each local preview has the right workspace destination without submitting user tasks',async t=>{
+ const {doc,calls,ready}=runtimeHome(t,publishedHomePricing());await ready();
+ const initial=calls.length;
+ const destinations={
+  answer:'category/literature?view=answer',translation:'category/literature?view=translation',notes:'category/literature?view=reading',
+  outline:'tool/writing',draft:'tool/writing',review:'tool/writing',
+  similarity:'category/detection?view=web','ai-check':'category/detection?view=ai',reduce:'category/reduce','reduce-ai':'category/aigc',
+  ppt:'category/ppt',format:'category/format',drawing:'category/research?mode=basic',formula:'category/research?mode=formula'
+ };
+ assert.equal(doc.querySelectorAll('.feat [role=tab]').length,Object.keys(destinations).length);
+ for(const [key,fragment] of Object.entries(destinations)){
+  const tab=doc.getElementById('cap-tab-'+key);
+  assert.ok(tab,key);
+  tab.click();
+  const card=tab.closest('.feat'),action=card.querySelector('a.forward');
+  assert.equal(card.querySelector('[role=tabpanel]:not([hidden])').id,'cap-panel-'+key);
+  assert.equal(action.getAttribute('href'),'/workspace.html#'+fragment);
+  assert.ok(action.getAttribute('aria-label').trim());
  }
+ assert.equal(calls.length,initial);
 });
 
 test('V1 homepage follows the released reading, detection, presentation, format and cloud workflows',t=>{
  const document=documentFor(t),body=document.body;
  assert.equal(document.querySelector('#hero-writing-start').getAttribute('href'),'/workspace.html#tool/writing');
  assert.ok(document.querySelector('.hp-v1-quick-start a[href="/workspace.html#tool/proposal"]'));
- assert.match(document.querySelector('[data-feature-panel="literature"]').textContent,/批量上传 PDF/);
- assert.ok(document.querySelector('.hp-v1-reading-split .hp-v1-pdf-page'));assert.ok(document.querySelector('.hp-v1-reader-assistant'));
- assert.ok(document.querySelector('[data-feature-panel="detection"] a[href="/workspace.html#category/detection?view=combined"]'));
- const ppt=document.querySelector('[data-feature-panel="ppt"]');assert.match(ppt.textContent,/网页.*预览|预览.*网页/);assert.doesNotMatch(ppt.textContent,/确认大纲|先确认内容结构/);
- const format=document.querySelector('[data-feature-panel="format"]');assert.match(format.textContent,/格式模板/);assert.match(format.textContent,/文稿原文/);assert.match(format.textContent,/DOCX/);
+ const reader=document.querySelector('#cap-panel-answer');
+ assert.match(reader.textContent,/英文文献.pdf/);assert.match(reader.textContent,/AI 阅读助手/);
+ const citation=reader.querySelector('[popovertarget]'),source=document.getElementById(citation.getAttribute('popovertarget'));
+ assert.ok(source.hasAttribute('popover'));assert.match(source.textContent,/第 3 页.*示例/);
+ assert.ok(document.querySelector('#cap-panel-ai-check a[href="/workspace.html#category/detection?view=combined"]'));
+ const ppt=document.querySelector('#cap-panel-ppt');
+ assert.match(ppt.textContent,/毕业论文答辩/);assert.doesNotMatch(ppt.textContent,/确认大纲|先确认内容结构/);
+ assert.ok(document.querySelector('#sample-grid a[data-sample="slides"]'));
+ const format=document.querySelector('#cap-panel-format');assert.match(format.textContent,/格式模板/);assert.match(format.textContent,/文稿原文/);assert.match(format.textContent,/DOCX/);
+ assert.deepEqual([...document.querySelectorAll('.cloud a')].map(a=>a.getAttribute('href')),['/workspace.html#assets','/workspace.html#tasks','/workspace.html#theses']);
  assert.equal(document.querySelector('.hp-plans-section').id,'plans');assert.notEqual(document.querySelector('#download').closest('.hp-plans-section'),document.querySelector('#plans'));
  assert.ok(document.querySelector('#plans a[href="/workspace.html#membership/pricing"]'));
  assert.doesNotMatch(body.textContent,/本地草稿保存在|部分本地工具|分别保存在各自设备|科研主题视觉示意/);
 });
+
 function runtimeHome(t,data,{releases=[],user=null}={}){
  const dom=new JSDOM(html,{url:'https://paperknow.cn/',runScripts:'outside-only'}),w=dom.window,calls=[];t.after(()=>w.close());
- w.matchMedia=media=>({media,matches:true,addEventListener(){},removeEventListener(){}});w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+ w.matchMedia=media=>({media,matches:true,addEventListener(){},removeEventListener(){}});w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
  w.fetch=async(path,options={})=>{calls.push([path,options]);return {ok:path!=='/api/auth/me'||!!user,status:path==='/api/auth/me'&&!user?401:200,json:async()=>path==='/api/payments/options'?data:path==='/api/desktop/releases'?{releases}:path==='/api/auth/me'?{user}:{account:true,tools:{ready:true},writing:{ready:true},thesis:{ready:true}}};};w.eval(script);
  return {w,doc:w.document,calls,ready:async()=>{for(let n=0;n<5;n++)await new Promise(r=>setImmediate(r));}};
 }
@@ -239,4 +267,41 @@ test('malformed or unavailable paid services cannot appear free and valid fees r
 test('the published desktop FAQ reflects a unified cloud account rather than separate local drafts',async t=>{
  const release={platform:'macos',arch:'arm64',format:'dmg',version:'1.0.0',bytes:102400,sha256:'a'.repeat(64),fileName:'PaperKnow.dmg',minSystem:'macOS 12',signed:false,downloadUrl:'/api/desktop/download/macos/arm64'};
  const f=runtimeHome(t,publishedHomePricing(),{releases:[release]});await f.ready();const text=f.doc.querySelector('#desktop-faq-status').textContent;assert.match(text,/同一账户.*云端资料/);assert.doesNotMatch(text,/本地草稿|不会自动互相迁移/);assert.match(f.doc.querySelector('#desktop-download-notice').textContent,/尚未签名/);
+});
+
+test('public samples open the matching result, page through eight slides and restore focus without a request',async t=>{
+ const {doc,calls,ready}=runtimeHome(t,publishedHomePricing());await ready();
+ const viewer=doc.getElementById('sample-viewer'),initial=calls.length;
+ for(const card of doc.querySelectorAll('a[data-sample]')){
+  card.focus();card.click();
+  assert.equal(viewer.open,true);
+  assert.equal(viewer.querySelector('[role=tabpanel]:not([hidden])').id,'study-'+card.dataset.sample);
+  assert.equal(doc.activeElement.id,'show-'+card.dataset.sample);
+  if(card.dataset.sample==='slides'){
+   const prev=viewer.querySelector('[data-step="-1"]'),next=viewer.querySelector('[data-step="1"]');
+   assert.ok(prev.disabled);
+   for(let i=1;i<=8;i++){
+    assert.equal(doc.getElementById('slide-count').textContent,i+' / 8');
+    assert.equal(viewer.querySelectorAll('.slide-pages article:not([hidden])').length,1);
+    next.click();
+   }
+   assert.ok(next.disabled);prev.click();
+   assert.equal(doc.getElementById('slide-count').textContent,'7 / 8');
+  }
+  viewer.querySelector('.icon-button').click();
+  assert.equal(viewer.open,false);assert.equal(doc.activeElement,card);
+ }
+ assert.equal(calls.length,initial);
+});
+
+test('hero links to the open demonstrations and service fees stay with the credit plan',async t=>{
+ const {doc,ready}=runtimeHome(t,publishedHomePricing());await ready();
+ assert.ok(doc.querySelector('.hero a[href="#capabilities"]'));
+ assert.ok(doc.querySelector('#main-nav a[href="#samples"]'));
+ for(const id of ['capabilities','sample-grid','plans'])assert.equal(doc.getElementById(id).closest('[hidden]'),null);
+ assert.equal(doc.querySelectorAll('#capabilities .feat [role=tabpanel]:not([hidden])').length,4);
+ assert.equal(doc.querySelectorAll('#sample-grid a[data-sample]').length,3);
+ const services=doc.querySelector('[data-home-plan="credits"] .hp-v1-service-prices');
+ assert.equal(services.querySelectorAll('[data-home-service-price]').length,3);
+ assert.equal(services.closest('[hidden]'),null);
 });

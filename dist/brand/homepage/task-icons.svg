@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="writing" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="wr-page" x2=".8" y2="1">
+      <stop stop-color="#75b9ff"/><stop offset=".53" stop-color="#3984ff"/><stop offset="1" stop-color="#1450db"/>
+    </linearGradient>
+    <linearGradient id="wr-pen" x2="1" y2="0">
+      <stop stop-color="#c6e2ff"/><stop offset=".4" stop-color="white"/><stop offset="1" stop-color="#a8ccff"/>
+    </linearGradient>
+    <g transform="rotate(-7 30 32)">
+      <rect x="10" y="22" width="38" height="36" rx="6" fill="#2455d5"/>
+      <path fill="url(#wr-page)" d="M16 6h20l12 12v32q0 6-6 6H16q-6 0-6-6V12q0-6 6-6Z"/>
+      <path fill="#d6edff" d="M36 6v8q0 4 4 4h8Z"/>
+      <path fill="none" stroke="white" stroke-width="3.4" stroke-linecap="round" d="M19 22h10M19 30h18M19 38h10"/>
+    </g>
+    <g transform="rotate(38 45 39)">
+      <rect x="39" y="20" width="11" height="32" rx="4" fill="#143b9d" opacity=".28"/>
+      <path fill="url(#wr-pen)" d="M40 28h10v23l-5 8-5-8Z"/>
+      <path fill="#173ea8" d="M40 28v-4q0-4 5-4t5 4v4ZM40 51h10l-5 8Z"/>
+      <path fill="#5e9aff" d="M40 29h10v2H40z"/>
+    </g>
+  </symbol>
+  <symbol id="literature" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="lit-sheet" x2="1" y2=".7">
+      <stop stop-color="#94f0da"/><stop offset=".67" stop-color="#38c8b6"/><stop offset="1" stop-color="#0fa49a"/>
+    </linearGradient>
+    <linearGradient id="lit-r" x2=".85" y2="1">
+      <stop stop-color="#6be6cd"/><stop offset=".6" stop-color="#18b7a8"/><stop offset="1" stop-color="#079689"/>
+    </linearGradient>
+    <path fill="#067e7f" d="M4 18q0-3 3-3l25 5 25-5q3 0 3 3v32q0 3-3 3-16-1-25 4-9-5-25-4-3 0-3-3Z"/>
+    <path fill="#b4fff4" d="M6 15q14-3 26 3 12-6 26-3v35q-13-2-26 5-13-7-26-5Z"/>
+    <path fill="url(#lit-sheet)" d="M8 10q13-2 24 5v38Q22 46 8 47Z"/>
+    <path fill="url(#lit-r)" d="M56 10q-13-2-24 5v38q10-7 24-6Z"/>
+    <path fill="none" stroke="#e6fff8" stroke-linecap="round" stroke-width="2.8" d="M14 23q6 0 12 3m-12 5q6 0 12 3m12-8q6-3 12-3m-12 11q4-2 8-2.5"/>
+    <path fill="#057875" d="M42 11v10l3.5-3 3.5 2V9.5Z"/>
+  </symbol>
+  <symbol id="detection" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="dt-doc" x2=".8" y2="1">
+      <stop stop-color="#76e5fc"/><stop offset=".56" stop-color="#27b6f6"/><stop offset="1" stop-color="#007be0"/>
+    </linearGradient>
+    <linearGradient id="dt-glass" x2="1" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#afeaff"/>
+    </linearGradient>
+    <g transform="rotate(-6 28 31)">
+      <rect x="9" y="8" width="37" height="48" rx="6" fill="#147fc3"/>
+      <rect x="9" y="6" width="37" height="48" rx="6" fill="url(#dt-doc)"/>
+      <path fill="none" stroke="white" stroke-linecap="round" stroke-width="3.3" d="M17 17h14M17 25h20M17 33h6"/>
+    </g>
+    <path stroke="#1657ad" stroke-linecap="round" stroke-width="7" d="m47 46 10 10"/>
+    <circle cx="39" cy="38" r="15" fill="#137ac6"/>
+    <circle cx="40" cy="37" r="14.5" fill="url(#dt-glass)" stroke="#62c3ff" stroke-width="1.8"/>
+    <circle cx="40" cy="37" r="12.2" fill="none" stroke="white" stroke-width="2"/>
+    <path fill="none" stroke="#0379d9" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round" d="m33.5 37 4.2 4.4 8.6-9"/>
+  </symbol>
+  <symbol id="reduce" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="re-doc" x2=".85" y2="1">
+      <stop stop-color="#c5acff"/><stop offset=".5" stop-color="#9b74f9"/><stop offset="1" stop-color="#683edb"/>
+    </linearGradient>
+    <rect x="8" y="7" width="37" height="44" rx="6" transform="rotate(-12 26 29)" fill="#c6b5ff"/>
+    <rect x="12" y="10" width="37" height="44" rx="6" transform="rotate(-5 30 32)" fill="#8256d6"/>
+    <g transform="rotate(6 36 35)">
+      <rect x="17" y="14" width="38" height="44" rx="6" fill="#6032c2"/>
+      <rect x="17" y="12" width="38" height="44" rx="6" fill="url(#re-doc)"/>
+      <path fill="none" stroke="white" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" d="M36 22v18m-9-9 9 9 9-9"/>
+      <rect x="26" y="46" width="20" height="3" rx="1.5" fill="#d5caff"/>
+    </g>
+  </symbol>
+  <symbol id="aigc" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="ai-bubble" x2=".85" y2="1">
+      <stop stop-color="#9daeff"/><stop offset=".54" stop-color="#6670ff"/><stop offset="1" stop-color="#5030e2"/>
+    </linearGradient>
+    <g transform="rotate(-5 32 32)">
+      <path fill="#4431ca" d="M17 13h30q12 0 12 12v15q0 12-12 12H30l-10 6q-3 2-3-1v-5Q5 52 5 40V25q0-12 12-12Z"/>
+      <path fill="url(#ai-bubble)" d="M17 9h30q12 0 12 12v16q0 12-12 12H29l-12 7v-7Q5 49 5 37V21Q5 9 17 9Z"/>
+      <path fill="white" d="M29 15q2 13 14 15-12 2-14 15-2-13-14-15 12-2 14-15Z"/>
+      <path fill="#e3ecff" d="M44 12q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8ZM46 33q1 4 5 5-4 1-5 5-1-4-5-5 4-1 5-5Z"/>
+    </g>
+  </symbol>
+  <symbol id="ppt" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="pt-screen" x2=".8" y2="1">
+      <stop stop-color="#ffb578"/><stop offset=".56" stop-color="#ff704d"/><stop offset="1" stop-color="#f0442b"/>
+    </linearGradient>
+    <path fill="none" stroke="#d84a25" stroke-width="4.5" stroke-linecap="round" d="M32 42v12m-11 2 11-12 11 12"/>
+    <rect x="8" y="11" width="48" height="36" rx="4" fill="#db4222"/>
+    <rect x="8" y="10" width="48" height="35" rx="4" fill="url(#pt-screen)"/>
+    <rect x="5" y="7" width="54" height="6" rx="3" fill="#ff7640"/>
+    <rect x="7" y="7" width="50" height="2" rx="1" fill="#ffc18a"/>
+    <path fill="white" d="M31 18a10.5 10.5 0 1 0 10.5 10.5H31Z"/>
+    <path fill="#ffe4ae" d="M34 15a10.5 10.5 0 0 1 10.5 10.5H34Z"/>
+  </symbol>
+  <symbol id="format" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="fm-page" x2=".8" y2="1">
+      <stop stop-color="#ffe496"/><stop offset=".55" stop-color="#ffb633"/><stop offset="1" stop-color="#ee810b"/>
+    </linearGradient>
+    <g transform="rotate(-6 29 32)">
+      <rect x="10" y="9" width="38" height="49" rx="6" fill="#e99110"/>
+      <rect x="10" y="6" width="38" height="50" rx="6" fill="url(#fm-page)"/>
+      <path fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M19 21v-4h18v4m-9-4v16m-4 0h8"/>
+      <path stroke="#fff6d2" stroke-width="3" stroke-linecap="round" d="M19 41h18M19 48h12"/>
+    </g>
+    <g transform="rotate(12 49 38)">
+      <rect x="43" y="19" width="12" height="38" rx="2.5" fill="#d9750b"/>
+      <rect x="45" y="18" width="11" height="38" rx="2.5" fill="#ffda79"/>
+      <path stroke="#b65606" stroke-width="1.7" d="M45 24h6m-6 6h4m-4 6h6m-6 6h4m-4 6h6"/>
+    </g>
+  </symbol>
+  <symbol id="research" viewBox="0 0 64 64" stroke="none">
+    <linearGradient id="rs-glass" x2=".8" y2="1">
+      <stop stop-color="#e8f8ff"/><stop offset=".48" stop-color="#a2deff"/><stop offset="1" stop-color="#4f9df6"/>
+    </linearGradient>
+    <linearGradient id="rs-liquid" x2=".8" y2="1">
+      <stop stop-color="#38c6ff"/><stop offset=".45" stop-color="#2388ff"/><stop offset="1" stop-color="#174ee7"/>
+    </linearGradient>
+    <path fill="url(#rs-glass)" stroke="#62b0f6" stroke-width="1.5" d="M24 11h16v13l15 24q5 10-6 10H15Q4 58 9 48l15-24Z"/>
+    <path fill="url(#rs-liquid)" d="M21 36q5-3 11-1t11 1l9 14q2 5-4 5H16q-6 0-4-5Z"/>
+    <path fill="none" stroke="#eefcff" stroke-width="2.5" stroke-linecap="round" d="M28 14v11l-4 6"/>
+    <rect x="20" y="6" width="24" height="7" rx="3.5" fill="#368cf4"/>
+    <rect x="21" y="6" width="22" height="3" rx="1.5" fill="#80c8ff"/>
+    <circle cx="24" cy="45" r="3.5" fill="#e7f8ff"/>
+    <circle cx="35" cy="49" r="2" fill="#8cdfff"/>
+    <circle cx="34" cy="31" r="2" fill="white"/>
+    <circle cx="49" cy="21" r="3.2" fill="#56bbfc"/>
+    <circle cx="55" cy="13" r="2" fill="#8edaff"/>
+  </symbol>
+</svg>

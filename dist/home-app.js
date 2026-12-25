@@ -9,8 +9,6 @@ function openDialog(title,html){previousFocus=document.activeElement;$('#home-di
 function closeDialog(){dialog.close();}
 dialog.addEventListener('close',()=>{document.body.classList.remove('home-modal-open');previousFocus?.focus();});$('#dialog-close').addEventListener('click',closeDialog);
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDialog();});
-const examples={outline:{title:'论文大纲 · 结构示例',selector:'.mini-outline',note:'论文提纲示例。正式写作可确认研究信息、材料与文献，再按章节安排篇幅、图表、公式与代码。生成初稿后，可补充材料并继续完善终稿。',url:'/workspace.html#category/writing',action:'开始创建论文'},report:{title:'来源比对 · 界面示例',selector:'.mini-comparison',note:'检测报告示例。实际报告按原文定位展示相似片段、来源对照或 AI 表达修改建议。检测覆盖范围可在具体功能与使用说明中查看。',url:'/workspace.html#category/detection',action:'进入来源比对'},revision:{title:'表达调整 · 界面示例',selector:'.mini-revision',note:'这里展示同一段内容调整表达前后的呈现方式，当前未执行 AI 修改。正式任务可结合原文与修改要求生成建议，保留原意并逐段复核后保存成果。',url:'/workspace.html#category/reduce',action:'开始调整表达'}};
-document.querySelectorAll('[data-example]').forEach(b=>b.addEventListener('click',()=>{const e=examples[b.dataset.example];if(!e)return;const preview=$(e.selector);openDialog(e.title,`<p>${e.note}</p>${preview?`<div class="example-modal-preview">${preview.outerHTML}</div>`:''}<div class="home-dialog-actions"><a class="button" href="${e.url}">${e.action} ${svg('arrow')}</a></div>`);}));
 // The published release API is the only source of download links and file metadata.
 let desktopReleases=[],desktopReleaseState='loading',desktopReleaseVersion='';
 function desktopFileSize(bytes){const mb=bytes/1024/1024;return mb>=1024?(mb/1024).toFixed(2)+' GB':mb.toFixed(1)+' MB';}
@@ -85,52 +83,114 @@ $('#status-button').addEventListener('click',()=>{openDialog('PaperKnow 功能�
  ].map(([t,d,ready])=>`<div><div><b>${t}</b><small>${d}</small></div><span class="status-tag ${ready===true?'':'neutral'}">${capabilityStatus(ready)}</span></div>`).join('')}</div><div class="home-dialog-actions"><a class="button" href="/workspace.html">进入工作台 ${svg('arrow')}</a></div>`);});
 $('#about-button').addEventListener('click',()=>openDialog('关于 PaperKnow','<p>PaperKnow 面向学生与科研人员，连接文献检索、论文写作、修改检测、科研绘图、排版与学术演示，让研究过程和成果留在同一工作台。</p><p>支持邮箱与手机号登录，账户可管理项目、资料、任务与成果版本。会员、科研积分与专项套餐可在工作台查看当前价格及具体权益。</p><div class="home-dialog-actions"><a class="button outline" href="/about/">阅读产品介绍</a><a class="button outline" href="/help/">查看使用帮助</a><a class="button" href="/workspace.html">开始体验</a></div>'));
 // Public prices are a read-only summary of currently purchasable products.
-const homePlanRoutes={membership:'/workspace.html#membership/plans',credits:'/workspace.html#membership/recharge',bundle:'/workspace.html#membership/bundles'};
+const homePlanRoutes={credits:'/workspace.html#membership/recharge',membership:'/workspace.html#membership/plans',bundle:'/workspace.html#membership/bundles'};
 function validHomePlan(product){
- if(!product||product.status!=='active'||product.purchasable!==true||product.currency!=='CNY'||!Object.hasOwn(homePlanRoutes,product.entitlementType))return false;
+ if(!product||product.status!=='active'||product.purchasable!==true||product.currency!=='CNY')return false;
+ if(typeof product.entitlementType!=='string'||!Object.hasOwn(homePlanRoutes,product.entitlementType))return false;
  if(!Number.isSafeInteger(product.priceCents)||product.priceCents<=0||product.priceCents>10000000)return false;
  if(typeof product.title!=='string'||!product.title.trim()||product.title.length>80)return false;
  if(product.entitlementType==='credits')return Number.isSafeInteger(product.creditAmount)&&product.creditAmount>0&&product.creditAmount<=1000000;
  return Number.isSafeInteger(product.durationDays)&&product.durationDays>0&&product.durationDays<=366;
 }
-function renderHomeServicePrices(data){
- if(!Array.isArray(data?.toolBilling?.services))return;
- for(const node of document.querySelectorAll('[data-home-service-price]')){
-  const matches=data.toolBilling.services.filter(item=>item?.key===node.dataset.homeServicePrice),item=matches.length===1?matches[0]:null,mode=item?.effectiveMode??item?.mode,cost=item?.effectiveCreditCost??item?.creditCost;
-  if(!item||item.available!==true||mode==='disabled'){node.textContent='查看当前费用';continue;}
-  if(mode!=='free'&&(mode!=='paid'||!Number.isSafeInteger(cost)||cost<1||cost>100000)){node.textContent='价格待核对';continue;}
-  node.textContent=mode==='free'?'免费':cost.toLocaleString('zh-CN')+' 积分 / 次';
-  if(mode==='paid'){const cash=document.createElement('small');cash.textContent='标准折合 ¥'+(cost/10).toFixed(2);node.append(cash);}
+function renderHomeServicePrices(summary,services,credits){
+ if(!Array.isArray(services))return;
+ // Show a cash equivalent only when all published top-ups have the same rate.
+ const first=credits[0],uniform=first&&credits.every(pack=>pack.priceCents*first.creditAmount===first.priceCents*pack.creditAmount);
+ for(const row of summary.querySelectorAll('[data-home-service-price]')){
+  const matches=services.filter(item=>item?.key===row.dataset.homeServicePrice);
+  const item=matches.length===1?matches[0]:null,mode=item?.effectiveMode??item?.mode,cost=item?.effectiveCreditCost??item?.creditCost;
+  const fee=row.querySelector('summary span');
+  if(!item||item.available!==true||mode==='disabled')continue;
+  if(mode==='free'){fee.textContent='免费';continue;}
+  if(mode!=='paid'||!Number.isSafeInteger(cost)||cost<1||cost>100000){fee.textContent='价格待核对';continue;}
+  fee.textContent=cost.toLocaleString('zh-CN')+' 积分 / 次';
+  if(uniform)row.querySelector('small').append('，标准折合 ¥'+(cost*first.priceCents/first.creditAmount/100).toFixed(2));
  }
 }
+function homePlanAmount(product){
+ return (product.priceCents/100).toFixed(2).replace(/\.?0{1,2}$/,'');
+}
+function homeMemberBenefits(product){
+ const items=product.membershipItems??product.entitlement?.membershipItems;
+ if(!Array.isArray(items))return [];
+ const periods=(product.entitlement?.scope??product.scope)?.readingTerm?.periods;
+ if((periods!=null||['reading-quarter-v1','reading-year-v1'].includes(product.id))&&(!Number.isSafeInteger(periods)||periods<1))return [];
+ const quantity=key=>{
+  const matches=items.filter(item=>item?.key===key),value=matches[0]?.quantity;
+  return matches.length===1&&Number.isSafeInteger(value)&&value>0?value:null;
+ };
+ const light=quantity('light-ai'),translation=quantity('translation-pages'),parse=quantity('parse-pages'),space=quantity('cloud-mb');
+ const period=periods>1?'每期':'';
+ const pages=[translation&&`整篇翻译 ${translation} 页`,parse&&`PDF 解析 ${parse} 页`].filter(Boolean);
+ return [
+  light&&`${period}问答、总结与片段翻译等共 ${light} 次`,
+  pages.length&&period+pages.join('，'),
+  space&&`${space%1024===0?space/1024+' GB':space+' MB'} 云文件空间`
+ ].filter(Boolean);
+}
+function renderHomePlan(card,offers){
+ const product=offers[0],type=product.entitlementType,title=product.title.trim();
+ const price=card.querySelector('[data-home-plan-price]'),detail=card.querySelector('[data-home-plan-detail]');
+ const specificMember=type==='membership'&&product.id==='reading-v1';
+ const amount=specificMember?(product.priceCents/100).toFixed(2):homePlanAmount(product);
+ const currency=document.createElement('b'),unit=document.createElement('span');
+ currency.textContent='¥';
+ unit.textContent=(specificMember?'':' 起')+(type==='credits'?'':` / ${product.durationDays}天`);
+ price.replaceChildren(currency,amount,unit);
+ price.classList.add('priced');
+ if(type==='credits'){
+  const credits=`${product.creditAmount.toLocaleString('zh-CN')} 科研积分`;
+  const quantityTitle=[`${product.creditAmount}积分`,`${product.creditAmount}科研积分`].includes(title.replace(/[\s,，]/g,''));
+  const separator=document.createElement('span');
+  separator.textContent=' / ';
+  detail.before(separator);
+  detail.textContent=quantityTitle?credits:`${title} · ${credits}`;
+  return;
+ }
+ let lines;
+ if(type==='membership'){
+  card.querySelector('h3 span').textContent=title;
+  if(!specificMember)card.querySelector('[data-home-plan-link]').textContent='查看会员方案';
+  if(specificMember&&['reading-quarter-v1','reading-year-v1'].every(id=>offers.some(item=>item.id===id))){
+   card.querySelector('p').textContent='经常阅读文献，可选月卡、季卡或年卡';
+  }
+  lines=homeMemberBenefits(product);
+  if(!lines.length)lines=[`${title} · 按所选商品权益使用`];
+ }else{
+  // Keep the lowest price and show examples across editing and writing when available.
+  const examples=new Set([product]);
+  for(const id of ['bundle-dual','bundle-bachelor']){
+   const offer=offers.find(item=>item.id===id);
+   if(offer)examples.add(offer);
+  }
+  for(const offer of offers){if(examples.size>=3)break;examples.add(offer);}
+  lines=offers.filter(item=>examples.has(item)).map(item=>
+   `${item.title.trim()} ¥${homePlanAmount(item)}`+(item.durationDays===product.durationDays?'':` / ${item.durationDays} 天`));
+ }
+ detail.replaceChildren(...lines.map(text=>{const row=document.createElement('li');row.textContent=text;return row;}));
+}
 async function loadHomePlanSummary(){
- const summary=$('[data-home-plan-summary]');if(!summary)return;
- summary.querySelectorAll('[data-home-plan-link]').forEach(link=>{const type=link.dataset.homePlanLink;if(Object.hasOwn(homePlanRoutes,type))link.href=homePlanRoutes[type];});
+ const summary=document.querySelector('[data-home-plan-summary]');if(!summary)return;
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
  try{
   const response=await fetch('/api/payments/options',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
   if(!response.ok)return;
   const data=await response.json();
-  if(!data||!Array.isArray(data.products)||data.products.length>500)return;
-  renderHomeServicePrices(data);if(data.enabled!==true)return;
-  const products=data.products.filter(validHomePlan);
-  for(const type of Object.keys(homePlanRoutes)){
-   const product=products.filter(item=>item.entitlementType===type).sort((a,b)=>a.priceCents-b.priceCents)[0];if(!product)continue;
-   const price=summary.querySelector(`[data-home-plan-price="${type}"]`),detail=summary.querySelector(`[data-home-plan-detail="${type}"]`);
-   const amount=(product.priceCents/100).toFixed(2).replace(/0+$/,'').replace(/\.$/,'');
-   if(price)price.textContent=`¥${amount} 起${type==='credits'?'':` / ${product.durationDays}天`}`;
-   if(detail){
-    const title=product.title.trim();
-    if(type==='credits'){
-     const credits=`${product.creditAmount.toLocaleString('zh-CN')} 科研积分`;
-     const quantityTitle=[`${product.creditAmount}积分`,`${product.creditAmount}科研积分`].includes(title.replace(/[\s,，]/g,''));
-     detail.textContent=quantityTitle?credits:`${title} · ${credits}`;
-    }else{const items=product.membershipItems||product.entitlement?.membershipItems||[],light=items.find(item=>item.key==='light-ai'),pages=items.find(item=>item.key==='translation-pages');detail.textContent=type==='membership'&&Number.isSafeInteger(light?.quantity)&&Number.isSafeInteger(pages?.quantity)?`${title} · 轻量 AI ${light.quantity} 次 · 翻译 ${pages.quantity} 页`:`${title} · 按所选商品权益使用`;}
-   }
+  const products=data?.enabled===true&&Array.isArray(data.products)&&data.products.length<=500
+   ?data.products.filter(validHomePlan).sort((a,b)=>a.priceCents-b.priceCents):[];
+  renderHomeServicePrices(summary,data?.toolBilling?.services,products.filter(item=>item.entitlementType==='credits'));
+  for(const [type,href] of Object.entries(homePlanRoutes)){
+   const card=summary.querySelector(`[data-home-plan="${type}"]`),offers=products.filter(item=>item.entitlementType===type);
+   if(!card||!offers.length)continue;
+   card.querySelector('[data-home-plan-link]').href=href;
+   renderHomePlan(card,offers);
   }
- }catch{}finally{clearTimeout(timeout);}
+ }catch{
+  // Keep the static plan-selection links and placeholders when pricing is unavailable.
+ }finally{clearTimeout(timeout);}
 }
 loadHomePlanSummary();
+
 let serviceUser=null,serviceCapabilities=null;
 function renderAccount(){
  const button=$('#account-button');
@@ -156,112 +216,120 @@ async function loadServiceState(){
   (async()=>{const response=await fetch('/api/capabilities',{credentials:'same-origin',cache:'no-store',signal:controller.signal});if(response.ok)serviceCapabilities=await response.json();})()
  ]);}finally{clearTimeout(timeout);}
 }
-// All three examples use the same illustrative data, without submitting a task.
-const studySwitcher=$('.study-tabs');
-if(studySwitcher){
- const tabs=Array.from(studySwitcher.querySelectorAll('[role="tab"]'));
- const activate=(selected)=>{
+// Tab groups share keyboard behavior, but retain their selections independently.
+function bindPreviewTabs(list, onChange){
+ const tabs=Array.from(list.querySelectorAll('[role="tab"]'));
+ function select(next){
   for(const tab of tabs){
-   const active=tab===selected;
+   const active=tab===next;
    tab.setAttribute('aria-selected',String(active));
    tab.tabIndex=active?0:-1;
-   document.getElementById(tab.getAttribute('aria-controls')).hidden=!active;
+   const panel=document.getElementById(tab.getAttribute('aria-controls'));
+   panel.hidden=!active;
+   panel.inert=!active;
   }
- };
+  onChange?.(next);
+ }
  tabs.forEach((tab,index)=>{
-  tab.addEventListener('click',()=>activate(tab));
+  tab.addEventListener('click',()=>select(tab));
   tab.addEventListener('keydown',event=>{
-   const target={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
+   if(event.altKey||event.ctrlKey||event.metaKey)return;
+   const count=tabs.length;
+   const target={ArrowLeft:(index+count-1)%count,ArrowRight:(index+1)%count,Home:0,End:count-1}[event.key];
    if(!Number.isInteger(target))return;
    event.preventDefault();
-   activate(tabs[target]);
-   tabs[target].focus();
+   select(tabs[target]);
+   tabs[target].focus({preventScroll:true});
   });
  });
- studySwitcher.hidden=false;
+ list.hidden=false;
+ return select;
 }
-// Keep all capabilities visible, with one focused preview and direct workspace links.
-const featureTabs=Array.from(document.querySelectorAll('[data-feature-tab]'));
-const featurePanels=Array.from(document.querySelectorAll('[data-feature-panel]'));
-const featureSection=$('#capabilities');
-const featureMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-const featureCompact=window.matchMedia('(max-width: 1000px)');
-let featureAutoplay=!featureMotion.matches,featureInView=false,featureKeyboardInput=true;
-let featureTimer=null;
-const featureDelay=5000;
-const rotationControl=$('#preview-rotation');
-rotationControl?.addEventListener('click',()=>{
- featureAutoplay=!featureAutoplay;
- syncFeatureRotation();
-});
-function selectFeature(key,moveFocus=false){
- const selected=featureTabs.find(tab=>tab.dataset.featureTab===key);
- if(!selected||!featurePanels.some(panel=>panel.dataset.featurePanel===key))return;
- featureTabs.forEach(tab=>{
-  const active=tab===selected;
-  tab.setAttribute('aria-selected',String(active));
-  tab.tabIndex=active?0:-1;
-  tab.classList.toggle('is-active',active);
+
+bindPreviewTabs($('.worktabs'));
+for(const card of document.querySelectorAll('.feat')){
+ const action=card.querySelector('a.forward');
+ bindPreviewTabs(card.querySelector('[role="tablist"]'),tab=>{
+  action.href=tab.dataset.href;
+  action.setAttribute('aria-label',tab.dataset.label);
  });
- featurePanels.forEach(panel=>{
-  const active=panel.dataset.featurePanel===key;
-  panel.hidden=!active;
-  panel.inert=!active;
-  panel.setAttribute('aria-hidden',String(!active));
- });
- if(moveFocus)selected.focus();
- syncFeatureRotation();
 }
-function syncFeatureRotation(){
- clearTimeout(featureTimer);featureTimer=null;
- if(rotationControl){
-  rotationControl.hidden=featureCompact.matches||featureMotion.matches;
-  rotationControl.toggleAttribute('data-paused',!featureAutoplay);
-  const action=featureAutoplay?'暂停轮播':'继续轮播';
-  if(rotationControl.textContent!==action)rotationControl.textContent=action;
+
+// Keep release metadata in context, including links saved before the redesign.
+const clientButtons=Array.from(document.querySelectorAll('[data-client]'));
+function displayClient(platform){
+ const selected=clientButtons.find(button=>button.dataset.client===platform);
+ for(const button of clientButtons){
+  const current=button===selected;
+  button.setAttribute('aria-expanded',String(current));
+  document.getElementById(button.getAttribute('aria-controls')).hidden=!current;
  }
- // A mouse click leaves focus on a tab; that must not stop autoplay forever.
- // Keep keyboard navigation and focused actions inside a preview uninterrupted.
- const focused=featureSection.contains(document.activeElement)&&(featureKeyboardInput||featurePanels.some(panel=>panel.contains(document.activeElement)));
- const rotating=featureAutoplay&&!featureCompact.matches&&featureInView&&!focused&&!document.hidden&&!dialog.open;
- featureSection.dataset.rotation=rotating?'running':'paused';
- if(!rotating)return;
- featureTimer=setTimeout(()=>{
-  const index=featureTabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true');
-  selectFeature(featureTabs[(index+1)%featureTabs.length].dataset.featureTab);
- },featureDelay);
+ $('.desktop-release-foot').hidden=!selected;
 }
-featureTabs.forEach((tab,index)=>{
- tab.addEventListener('click',()=>selectFeature(tab.dataset.featureTab));
- tab.addEventListener('keydown',event=>{
-  let next;
-  if(event.key==='ArrowRight')next=(index+1)%featureTabs.length;
-  else if(event.key==='ArrowLeft')next=(index-1+featureTabs.length)%featureTabs.length;
-  else if(event.key==='Home')next=0;
-  else if(event.key==='End')next=featureTabs.length-1;
-  else return;
-  event.preventDefault();
-  selectFeature(featureTabs[next].dataset.featureTab,true);
+for(const button of clientButtons){
+ button.addEventListener('click',()=>{
+  displayClient(button.getAttribute('aria-expanded')==='true'?null:button.dataset.client);
  });
+}
+function followClientLink(hash){
+ if(hash!=='#download-windows'&&hash!=='#download-macos')return;
+ displayClient(hash.slice('#download-'.length));
+ $('#download').scrollIntoView?.({block:'start'});
+}
+for(const shortcut of document.querySelectorAll('.clientlinks a')){
+ shortcut.addEventListener('click',event=>{
+  if(event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||event.button>0)return;
+  event.preventDefault();
+  followClientLink(shortcut.hash);
+  clientButtons.find(button=>button.getAttribute('aria-expanded')==='true')?.focus({preventScroll:true});
+ });
+}
+window.addEventListener('hashchange',()=>followClientLink(location.hash));
+followClientLink(location.hash);
+
+// Each card still leads to its public file without JavaScript.
+const sampleViewer=$('#sample-viewer');
+const studySwitcher=sampleViewer.querySelector('.study-tabs');
+const slides=Array.from(sampleViewer.querySelectorAll('.slide-pages article'));
+const slideButtons=Array.from(sampleViewer.querySelectorAll('[data-step]'));
+let currentSlide=0,sampleTrigger;
+function showSlide(index){
+ currentSlide=Math.max(0,Math.min(slides.length-1,index));
+ slides.forEach((slide,i)=>{slide.hidden=i!==currentSlide;});
+ $('#slide-count').textContent=(currentSlide+1)+' / '+slides.length;
+ for(const button of slideButtons)button.disabled=!slides[currentSlide+Number(button.dataset.step)];
+}
+for(const button of slideButtons)button.addEventListener('click',()=>showSlide(currentSlide+Number(button.dataset.step)));
+const showSample=bindPreviewTabs(studySwitcher,()=>{
+ sampleViewer.querySelector('.sample-body').scrollTop=0;
 });
-selectFeature(featureTabs.find(tab=>tab.getAttribute('aria-selected')==='true')?.dataset.featureTab||featureTabs[0]?.dataset.featureTab);
-document.addEventListener('pointerdown',()=>{featureKeyboardInput=false;syncFeatureRotation();});
-document.addEventListener('keydown',event=>{
- if(['Shift','Control','Alt','Meta'].includes(event.key))return;
- featureKeyboardInput=true;
- if(featureSection.contains(document.activeElement))syncFeatureRotation();
-},true);
-featureSection.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'&&!rotationControl?.contains(event.target)){featureAutoplay=false;syncFeatureRotation();}});
-featureSection.addEventListener('focusin',syncFeatureRotation);
-featureSection.addEventListener('focusout',()=>queueMicrotask(syncFeatureRotation));
-document.addEventListener('visibilitychange',syncFeatureRotation);
-new MutationObserver(syncFeatureRotation).observe(dialog,{attributes:true,attributeFilter:['open']});
-featureMotion.addEventListener('change',()=>{featureAutoplay=!featureMotion.matches;syncFeatureRotation();});
-featureCompact.addEventListener('change',syncFeatureRotation);
-// Observe the card area rather than the full section, which is tall on mobile.
-if('IntersectionObserver' in window){
- new IntersectionObserver(entries=>{featureInView=entries[0].isIntersecting&&entries[0].intersectionRatio>=.25;syncFeatureRotation();},{threshold:.25}).observe($('#feature-panels'));
-}else{featureInView=true;syncFeatureRotation();}
+if(typeof sampleViewer.showModal==='function'){
+ for(const link of document.querySelectorAll('a[data-sample]')){
+  link.setAttribute('aria-haspopup','dialog');
+  link.addEventListener('click',event=>{
+   if(event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||event.button>0)return;
+   const tab=document.getElementById('show-'+link.dataset.sample);
+   if(!tab)return;
+   event.preventDefault();
+   sampleTrigger=link;
+   showSlide(0);
+   showSample(tab);
+   sampleViewer.showModal();
+   document.body.classList.add('home-modal-open');
+   tab.focus({preventScroll:true});
+  });
+ }
+ sampleViewer.querySelector('.icon-button').addEventListener('click',()=>sampleViewer.close());
+ sampleViewer.addEventListener('click',event=>{
+  if(event.target!==sampleViewer)return;
+  const rect=sampleViewer.getBoundingClientRect();
+  if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)sampleViewer.close();
+ });
+ sampleViewer.addEventListener('close',()=>{
+  document.body.classList.remove('home-modal-open');
+  sampleTrigger?.focus({preventScroll:true});
+ });
+}
 const mainNav=$('#main-nav');
 const toolsMenu=mainNav.querySelector('.tools-menu');
 document.addEventListener('click',event=>{
@@ -270,7 +338,7 @@ document.addEventListener('click',event=>{
 toolsMenu?.addEventListener('focusout',event=>{
  if(event.relatedTarget&&!toolsMenu.contains(event.relatedTarget))toolsMenu.open=false;
 });
-const phoneNavigation=window.matchMedia('(max-width: 700px)');
+const phoneNavigation=window.matchMedia('(max-width: 930px)');
 const utilities=$('.header-utilities');
 const accountActions=$('.header-account-actions');
 function placeNavigationUtilities(){
