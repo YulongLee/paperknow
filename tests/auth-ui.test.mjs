@@ -258,3 +258,94 @@ test('resetting an admin password allows returning to login without losing the s
   assert.equal(ui.win.location.hash, '#settings');
   assert.deepEqual(ui.navigations, []);
 });
+
+test('public sign-in keeps the workspace link distinct from registration and recovery', async t => {
+  const ui = await page(t);
+  const guest = ui.$('.guest-link');
+  assert.equal(guest.getAttribute('href'), '/workspace.html#home');
+  assert.equal(guest.hidden, false);
+  assert.doesNotMatch(ui.win.document.body.textContent, /先体验本地工具|本地草稿/);
+  assert.equal(ui.$('#switch-mode').textContent, '立即注册');
+  ui.click('#switch-mode');
+  assert.equal(guest.hidden, true);
+  assert.equal(ui.$('#method-row').hidden, true);
+  assert.equal(ui.$('#auth-password').getAttribute('aria-describedby'), 'password-hint');
+  ui.click('#switch-mode');
+  assert.equal(ui.$('#auth-password').hasAttribute('aria-describedby'), false);
+  ui.click('#forgot-password');
+  assert.equal(guest.hidden, true);
+  assert.equal(ui.$('#name-field').hidden, true);
+  ui.click('#switch-mode');
+  assert.equal(guest.hidden, false);
+});
+
+test('changing address type or sign-in method clears and masks a revealed password', async t => {
+  const ui = await page(t);
+  for (const action of ['#phone-tab', '#email-tab', '#switch-method', '#switch-mode', '#forgot-password']) {
+    ui.fill('#auth-password', 'example-only-password');
+    ui.click('#toggle-password');
+    assert.equal(ui.$('#auth-password').type, 'text');
+    ui.click(action);
+    if (action === '#switch-method') ui.click(action);
+    assert.equal(ui.$('#auth-password').type, 'password', action);
+    assert.equal(ui.$('#auth-password').value, '');
+    assert.equal(ui.$('#toggle-password').getAttribute('aria-pressed'), 'false');
+    assert.equal(ui.$('#toggle-password').getAttribute('aria-label'), '显示密码');
+    if (action === '#switch-mode' || action === '#forgot-password') ui.click('#switch-mode');
+  }
+  assert.equal(ui.calls.some(call => call.data), false);
+});
+
+test('a restored verification form resumes its countdown and unlocks expired resend limits', async t => {
+  const ui = await page(t, { query: '?mode=register' });
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  ui.fill('#auth-address', 'restore@example.com');
+  ui.click('#send-code');
+  await settle(() => ui.$('#auth-status').textContent.includes('已发送'));
+  const transition = name => ui.win.dispatchEvent(new ui.win.PageTransitionEvent(name, { persisted: true }));
+  transition('pagehide');
+  now += 25000;
+  transition('pageshow');
+  assert.equal(ui.$('#send-code').textContent, '35s 后重发');
+  assert.equal(ui.$('#send-code').disabled, true);
+  transition('pagehide');
+  now += 36000;
+  transition('pageshow');
+  assert.equal(ui.$('#send-code').disabled, false);
+  assert.equal(ui.$('#send-code').textContent, '获取验证码');
+  assert.equal(ui.calls.filter(call => call.url.endsWith('/code/send')).length, 1);
+});
+
+test('sign-in shows that it is connecting until the account check is complete', async t => {
+  const dom = new JSDOM(html, { url: 'https://paperknow.cn/auth.html' });
+  let done;
+  const account = new Promise(resolve => { done = resolve; });
+  dom.window.fetch = async path => path.endsWith('/me') ? account : { ok: true, json: async () => available };
+  const app = createAuthPage(dom.window.document);
+  t.after(() => { app.destroy(); dom.window.close(); });
+  const button = dom.window.document.querySelector('#auth-submit');
+  assert.equal(button.disabled, true);
+  assert.equal(button.textContent, '正在连接…');
+  done({ ok: false, status: 401, json: async () => ({error:'未登录'}) });
+  await app.ready;
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, '登录');
+});
+
+test('registration validates in visual order and removes corrected field errors', async t => {
+  const ui = await page(t, { query: '?mode=register' });
+  ui.submit();
+  assert.equal(ui.win.document.activeElement, ui.$('#auth-name'));
+  ui.fill('#auth-name', '演示用户');
+  assert.equal(ui.$('#auth-error').hidden, true);
+  assert.equal(ui.$('#auth-name').hasAttribute('aria-invalid'), false);
+  ui.click('#switch-mode');
+  ui.fill('#auth-address', 'reader@example.com');
+  ui.fill('#auth-password', 'short');
+  ui.submit();
+  assert.equal(ui.$('#auth-password').getAttribute('aria-invalid'), 'true');
+  ui.fill('#auth-password', 'corrected-password');
+  assert.equal(ui.$('#auth-password').hasAttribute('aria-invalid'), false);
+  assert.equal(ui.$('#auth-error').hidden, true);
+});

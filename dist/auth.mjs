@@ -10,7 +10,7 @@ function adminDestination(next, hash) {
 
 function prepareAdminLogin(doc) {
   doc.documentElement.classList.add('admin-signin');
-  doc.querySelectorAll('.auth-story, .auth-kicker, .auth-divider, .account-note, .guest-link').forEach(node => node.remove());
+  doc.querySelectorAll('.auth-story, .guest-link').forEach(node => node.remove());
   doc.querySelectorAll('.auth-header a[href="/"], .auth-footer a[href^="/"]').forEach(link => {
     link.href = 'https://paperknow.cn' + link.getAttribute('href');
   });
@@ -48,6 +48,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
   let ready = false;
   const cooldowns = new Map();
   let ticker;
+  let paused = false;
 
   const address = () => channel === 'email' ? $('#auth-address').value.trim().toLowerCase() : $('#auth-address').value.replace(/\s+/g, '').replace(/^\+86/, '');
   const purpose = () => mode === 'reset' ? 'reset' : mode === 'register' ? 'register' : 'login';
@@ -70,17 +71,23 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     revision++;
     challenge = null;
     $('#auth-code').value = '';
-    $('#code-hint').textContent = '验证码仅用于验证本次账户操作。';
     clearMessages();
     updateControls();
   }
-  function updateControls() {
+  function updateResend() {
+    win.clearTimeout(ticker);
     const seconds = remaining();
     $('#send-code').disabled = !ready || sending || submitting || !canSend() || seconds > 0;
     $('#send-code').textContent = sending ? '正在发送…' : seconds > 0 ? `${seconds}s 后重发` : '获取验证码';
+    if (!paused && usesCode() && seconds > 0) ticker = win.setTimeout(updateResend, 1000);
+  }
+  function updateControls() {
+    updateResend();
     $('#auth-submit').disabled = !ready || sending || submitting || (usesCode() && !canSend());
-    $('#submit-label').textContent = submitting ? (mode === 'reset' ? '正在重置…' : '正在验证…') : mode === 'register' ? '创建账户' : mode === 'reset' ? '重置密码' : admin ? '登录管理后台' : '登录';
-    $('#auth-form').setAttribute('aria-busy', String(submitting || sending));
+    const action = mode === 'register' ? '创建账户' : mode === 'reset' ? '重置密码' : admin ? '登录管理后台' : '登录';
+    $('#submit-label').textContent = !ready ? '正在连接…' : sending ? '正在发送验证码…'
+      : submitting ? (mode === 'reset' ? '正在重置…' : '正在验证…') : action;
+    $('#auth-form').setAttribute('aria-busy', String(!ready || submitting || sending));
     doc.querySelectorAll('[data-channel], #switch-method, #switch-mode, #forgot-password').forEach(el => { el.disabled = submitting; });
     ['#auth-address', '#auth-password', '#auth-name', '#auth-code'].forEach(selector => { $(selector).readOnly = submitting; });
     const unavailable = ready && usesCode() && !canSend();
@@ -93,12 +100,14 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     const phone = channel === 'phone';
     doc.title = `${register ? '注册' : login ? '登录' : '重置密码'} · PaperKnow`;
     $('#auth-title').textContent = register ? '创建你的账户' : login ? '欢迎回来' : '找回密码';
-    $('#auth-subtitle').textContent = register ? '从这里开始，让研究一步步成为成果。' : login ? '登录 PaperKnow，继续未完成的研究。' : '验证账户身份，设置一个新的登录密码。';
+    $('#auth-subtitle').hidden = !(admin && login);
+    $('#auth-subtitle').textContent = admin && login ? '请使用具有管理权限的 PaperKnow 账户登录。' : '';
     if (admin) {
       doc.title = login ? '管理后台登录 · PaperKnow' : '重置密码 · PaperKnow 管理后台';
       $('#auth-title').textContent = login ? '管理员登录' : '找回密码';
-      if (login) $('#auth-subtitle').textContent = '请使用具有管理权限的 PaperKnow 账户登录。';
       $('.account-switch').hidden = login;
+    } else {
+      $('.guest-link').hidden = !login;
     }
     $('#auth-form').setAttribute('aria-labelledby', `${channel}-tab`);
     doc.querySelectorAll('[data-channel]').forEach(tab => {
@@ -108,7 +117,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     });
     $('#method-row').hidden = !login;
     $('#method-label').textContent = method === 'password' ? '密码登录' : '验证码登录';
-    $('#switch-method').textContent = method === 'password' ? '使用验证码登录 ↔' : '使用密码登录 ↔';
+    $('#switch-method').textContent = method === 'password' ? '使用验证码登录' : '使用密码登录';
     $('#name-field').hidden = !register;
     $('#auth-name').required = register;
     $('#address-label').textContent = phone ? '手机号' : '邮箱地址';
@@ -118,17 +127,21 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     $('#auth-address').placeholder = phone ? '请输入手机号' : '请输入邮箱地址';
     $('#phone-prefix').hidden = !phone;
     $('#channel-hint').hidden = !phone;
+    if (phone) $('#auth-address').setAttribute('aria-describedby', 'channel-hint');
+    else $('#auth-address').removeAttribute('aria-describedby');
     $('#code-field').hidden = !usesCode();
     $('#auth-code').required = usesCode();
     $('#password-field').hidden = login && method === 'code';
     $('#auth-password').required = !(login && method === 'code');
     $('#auth-password').autocomplete = login ? 'current-password' : 'new-password';
     $('#password-label').textContent = login ? '密码' : mode === 'reset' ? '新密码' : '设置密码';
-    $('#auth-password').placeholder = login ? '请输入密码' : '设置 10–128 位密码';
-    $('#forgot-password').hidden = !login;
+    $('#auth-password').placeholder = mode === 'reset' ? '请输入新密码' : login ? '请输入密码' : '请设置登录密码';
     $('#password-hint').hidden = login;
+    if (!login) $('#auth-password').setAttribute('aria-describedby', 'password-hint');
+    else $('#auth-password').removeAttribute('aria-describedby');
+    $('#forgot-password').hidden = !login;
     $('#switch-copy').textContent = login ? (admin ? '' : '还没有账户？') : register ? '已有账户？' : '记起密码了？';
-    $('#switch-mode').textContent = login && !admin ? '创建账户' : '返回登录';
+    $('#switch-mode').textContent = login && !admin ? '立即注册' : '返回登录';
     updateControls();
   }
   async function request(path, data) {
@@ -166,13 +179,16 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     if (channel === 'phone' && !/^1[3-9]\d{9}$/.test(address())) invalid('#auth-address', '请输入有效的中国大陆手机号。');
     if (channel === 'email' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address()) || address().length > 254)) invalid('#auth-address', '请输入有效的邮箱地址。');
   }
-  function changeMode(value) {
-    mode = value;
-    method = 'password';
+  function clearPassword() {
     $('#auth-password').value = '';
     $('#auth-password').type = 'password';
     $('#toggle-password').setAttribute('aria-label', '显示密码');
     $('#toggle-password').setAttribute('aria-pressed', 'false');
+  }
+  function changeMode(value) {
+    mode = value;
+    method = 'password';
+    clearPassword();
     invalidateChallenge();
     render();
     const url = new URL(win.location.href);
@@ -184,7 +200,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
       if (channel === tab.dataset.channel || submitting) return;
       channel = tab.dataset.channel;
       $('#auth-address').value = '';
-      $('#auth-password').value = '';
+      clearPassword();
       invalidateChallenge(); render();
       $('#auth-address').focus();
     });
@@ -196,6 +212,13 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     });
   });
   $('#auth-address').addEventListener('input', invalidateChallenge);
+  for (const field of [$('#auth-name'), $('#auth-password')]) {
+    field.addEventListener('input', () => {
+      if (!field.hasAttribute('aria-invalid')) return;
+      field.removeAttribute('aria-invalid');
+      message('error');
+    });
+  }
   $('#auth-code').addEventListener('input', () => {
     $('#auth-code').value = $('#auth-code').value.replace(/\D/g, '').slice(0, 6);
     $('#auth-code').removeAttribute('aria-invalid');
@@ -203,7 +226,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
   });
   $('#switch-method').addEventListener('click', () => {
     method = method === 'password' ? 'code' : 'password';
-    $('#auth-password').value = '';
+    clearPassword();
     invalidateChallenge(); render();
   });
   $('#switch-mode').addEventListener('click', () => changeMode(!admin && mode === 'login' ? 'register' : 'login'));
@@ -230,8 +253,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
       if (!result.challengeId) throw new Error('验证码发送未完成，请稍后重试。');
       challenge = { id: result.challengeId, key, expiresAt: Date.now() + (Number(result.expiresIn) || 300) * 1000 };
       const minutes = Math.ceil((Number(result.expiresIn) || 300) / 60);
-      $('#code-hint').textContent = `已发送验证码，${minutes} 分钟内有效。${channel === 'email' ? '未收到时请检查垃圾邮件。' : '请留意手机短信。'}`;
-      message('status', '验证码已发送，请查收。');
+      message('status', `验证码已发送，${minutes} 分钟内有效。${channel === 'email' ? '未收到时请检查垃圾邮件。' : '请留意手机短信。'}`);
       $('#auth-code').focus();
     } catch (error) {
       if (error.retryAfter > 0) cooldowns.set(cooldownKey, Date.now() + error.retryAfter * 1000);
@@ -243,8 +265,8 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     if (!ready || sending || submitting || (usesCode() && !canSend())) return;
     clearMessages();
     try {
-      validateAddress();
       if (mode === 'register' && !$('#auth-name').value.trim()) invalid('#auth-name', '请填写昵称。');
+      validateAddress();
       if (usesCode()) {
         if (!challenge || challenge.key !== identityKey()) invalid('#auth-code', '请先获取当前账户的验证码。');
         if (Date.now() >= challenge.expiresAt) { challenge = null; invalid('#auth-code', '验证码已过期，请重新获取。'); }
@@ -263,7 +285,7 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
         const payload = mode === 'register' ? { challengeId: challenge.id, code: $('#auth-code').value, password, name: $('#auth-name').value.trim() } : method === 'code' ? { challengeId: challenge.id, code: $('#auth-code').value } : { identifier: address(), password };
         const result = await request(path, payload);
         if (!result.user?.id) throw new Error('未能确认登录状态，请重试。');
-        $('#auth-password').value = '';
+        clearPassword();
         $('#auth-code').value = '';
         message('status', admin || next.startsWith('/admin.html') ? '登录成功，正在进入管理后台…' : '登录成功，正在进入工作台…');
         go(next);
@@ -272,15 +294,28 @@ export function createAuthPage(doc, { navigate, requestTimeoutMs = 30_000 } = {}
     finally { submitting = false; updateControls(); }
   });
   render();
-  ticker = win.setInterval(updateControls, 1000);
-  win.addEventListener('pagehide', () => win.clearInterval(ticker), { once: true });
+  // A browser may restore this same document without running the module again.
+  function pauseCountdown() {
+    paused = true;
+    win.clearTimeout(ticker);
+  }
+  function resumeCountdown() {
+    paused = false;
+    updateResend();
+  }
+  win.addEventListener('pagehide', pauseCountdown);
+  win.addEventListener('pageshow', resumeCountdown);
   const initialized = Promise.allSettled([request('options'), request('me')]).then(([configuration, account]) => {
     if (configuration.status === 'fulfilled') options = configuration.value;
     ready = true;
     render();
     if (account.status === 'fulfilled' && account.value.user?.id && mode !== 'reset' && params.get('verify') !== '1') go(next);
   });
-  return { ready: initialized, destroy: () => win.clearInterval(ticker) };
+  return { ready: initialized, destroy() {
+    pauseCountdown();
+    win.removeEventListener('pagehide', pauseCountdown);
+    win.removeEventListener('pageshow', resumeCountdown);
+  } };
 }
 
 if (typeof document !== 'undefined') createAuthPage(document);
